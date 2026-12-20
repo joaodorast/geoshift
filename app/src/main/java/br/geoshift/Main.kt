@@ -184,9 +184,9 @@ class Main : Activity() {
         if(pan) map.controller.setCenter(GeoPoint(p.lat.coerceIn(-85.0511,85.0511),p.lon))
         pin.animate().cancel(); pin.translationY = -dp(28).toFloat(); pin.animate().translationY(-dp(17).toFloat()).setDuration(270).start()
         val id=++serial
-        if(p.label.isEmpty()) db.worker.execute {
+        if(p.label.isEmpty()) db.reverse.execute {
             val result = runCatching { db.find("",p,if(en)"en" else "pt-BR").firstOrNull() }.getOrNull()
-            handler.post { if(id==serial && result!=null) { point=result; render(); db.write("selected",listOf(result)) } }
+            handler.post { if(!isDestroyed && id==serial && result!=null) { point=result; render(); db.write("selected",listOf(result)) } }
         }
     }
     private val refresh = object:Runnable {
@@ -202,7 +202,7 @@ class Main : Activity() {
     }
     override fun onResume() { super.onResume(); map.onResume(); refresh.run() }
     override fun onPause() { handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
-    override fun onDestroy() { db.worker.shutdownNow(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
+    override fun onDestroy() { db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
     override fun onSaveInstanceState(outState:Bundle) { outState.putString("pending",pending); super.onSaveInstanceState(outState) }
     private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
     private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
@@ -265,6 +265,7 @@ class Main : Activity() {
                             local.forEach { p -> results.button(p.label) { choose(p) } }
                         }
                     }
+                    db.online.execute {
                     val matches = runCatching { db.find(q,null,if(en)"en" else "pt-BR") }.getOrDefault(emptyList())
                     handler.post {
                         if(n==seq && d.isShowing) {
@@ -273,6 +274,7 @@ class Main : Activity() {
                             matches.forEach { p -> results.button(p.label.ifBlank { p.coords }) { choose(p) } }
                             if(local.isNotEmpty()) results.label("Brasil • offline",19)
                             local.forEach { p -> results.button(p.label) { choose(p) } }
+                        }
                         }
                     }
                 }
@@ -286,7 +288,8 @@ class Main : Activity() {
             list.forEach { p -> button(p.label.ifBlank { p.coords }) { choose(p) } }
         }
     }
-    private fun normalize(s:String) = java.text.Normalizer.normalize(s.lowercase(),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"),"")
+    private val accents = Regex("\\p{M}")
+    private fun normalize(s:String) = java.text.Normalizer.normalize(s.lowercase(),java.text.Normalizer.Form.NFD).replace(accents,"")
     private val catalog by lazy {
         assets.open("br.txt").bufferedReader().useLines { lines ->
             lines.map { row ->
