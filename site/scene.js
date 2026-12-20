@@ -8,6 +8,8 @@ export function mount(canvas) {
  camera.position.set(0,1.65,9.5)
  camera.lookAt(0,0,0)
  const group=new T.Group(), shield=new T.Group(), platform=new T.Group()
+ group.scale.setScalar(.945)
+ group.position.y=.18
  scene.add(group)
  group.add(shield,platform)
  const resources=new Set()
@@ -40,10 +42,11 @@ export function mount(canvas) {
    float flash=exp(-pow(abs(s-sin(time*1.3)*1.9)*6.,2.));
    float sheen=smoothstep(.5,.53,p.y-.4*p.x+n.x*.32)*.15;
    float f=pow(1.-abs(n.z),2.);
-   vec3 a=vec3(.002,.046,.031), b=vec3(.0,.41,.19);
+   vec3 a=vec3(.001,.009,.006), b=vec3(.0,.30,.115);
    if(state<0.){a=vec3(.12,.012,.012);b=vec3(.74,.075,.02);}
    float k=clamp(.26-.28*p.y+.16*sin(p.x*2.+time)+.26*state,.0,1.);
-   vec3 c=mix(a,b,k)+vec3(.39,1.,.85)*(flash*.45+sheen+f);
+   float border=pow(min(1.,length(p.xy*vec2(.97,.81))),5.);
+   vec3 c=mix(a,b,k*k)+vec3(.0,.24,.10)*border+vec3(.39,1.,.85)*(flash*.45+sheen+f);
    gl_FragColor=vec4(c,1.);
    #include <colorspace_fragment>
   }`
@@ -107,27 +110,28 @@ export function mount(canvas) {
   glass.uniforms.state.value=state==='bad'?-1:state==='ok'?1:0
   tick.visible=state!=='bad';cross.visible=!tick.visible
   shield.position.y=.62+.115*Math.sin(time*1.85)
+  if(prevX===null)drag+=(Math.round(drag/(Math.PI*2))*Math.PI*2-drag)*.13
   shield.rotation.y=.46*Math.sin(time*.96)+spin+drag
   shield.rotation.x=-.1+.08*Math.sin(time*1.2)
   group.rotation.y+=(tx*.5-group.rotation.y)*.09
   group.rotation.x+=(ty*.22-group.rotation.x)*.09
   platform.rotation.y=Math.PI/4+.29*Math.sin(time*.62)
-  plates.forEach((p,i)=>{p.position.y=-i*(.235+.065*Math.cos(time*1.85));p.rotation.z=i*.065*Math.sin(time)})
+  plates.forEach((p,i)=>{p.position.y=-i*(.315+.083*Math.cos(time*1.85));p.rotation.z=i*.065*Math.sin(time)})
   dots.forEach(({dot,radius},i)=>{const a=time*(i?-1.05:1.4)+i*2;dot.position.set(radius*Math.cos(a),0,radius*Math.sin(a))})
   renderer.render(scene,camera)
-  canvas.dataset.ready='true'
+  if(canvas.dataset.ready!=='true')canvas.dataset.ready='true'
  }
  const play=()=>{cancelAnimationFrame(frame);if(visible&&!document.hidden)frame=requestAnimationFrame(draw)}
  const watch=new IntersectionObserver(([e])=>{visible=e.isIntersecting;play()})
  const resize=new ResizeObserver(size);resize.observe(canvas);size();watch.observe(canvas)
- const reset=()=>{tx=ty=0;prevX=null;drag=0}
+ const reset=()=>{tx=ty=0;prevX=null}
  canvas.onpointerdown=e=>{prevX=e.clientX;canvas.setPointerCapture(e.pointerId)}
  canvas.onpointermove=e=>{
   const rect=canvas.getBoundingClientRect()
   tx=(e.clientX-rect.left)/rect.width-.5;ty=(e.clientY-rect.top)/rect.height-.5
   if(prevX!==null){drag+=(e.clientX-prevX)*.014;prevX=e.clientX}
  }
- canvas.onpointerup=canvas.onpointercancel=()=>{prevX=null;drag=Math.round(drag/(2*Math.PI))*2*Math.PI}
+ canvas.onpointerup=canvas.onpointercancel=()=>{prevX=null}
  canvas.onpointerleave=reset
  document.addEventListener('visibilitychange',play)
  return ()=>{watch.disconnect();resize.disconnect();cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',play);resources.forEach(o=>o.dispose());renderer.dispose()}
