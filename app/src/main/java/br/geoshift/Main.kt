@@ -193,8 +193,10 @@ class Main : Activity() {
         override fun run() {
             val live = Simulation.current
             val v = Vault.active.ifEmpty { t("desligada","off") }
-            status.text = "GPS  " + (if(live==null) t("inativo","off") else t("ativo","on")) + "     •     VPN  " + v
-            start.text = if(live==null) t("Ativar GPS virtual","Start virtual GPS") else t("Mover GPS","Move GPS")
+            val newStatus = "GPS  " + (if(live==null) t("inativo","off") else t("ativo","on")) + "     •     VPN  " + v
+            if(status.text!=newStatus) status.text=newStatus
+            val startLabel = if(live==null) t("Ativar GPS virtual","Start virtual GPS") else t("Mover GPS","Move GPS")
+            if(start.text!=startLabel) start.text=startLabel
             stop.visibility = if(live==null) View.GONE else View.VISIBLE
             vpnText?.text = "VPN  •  $v\n" + if(Vault.busy) "…" else Vault.message
             handler.postDelayed(this,700)
@@ -266,15 +268,15 @@ class Main : Activity() {
                         }
                     }
                     db.online.execute {
-                    val matches = runCatching { db.find(q,null,if(en)"en" else "pt-BR") }.getOrDefault(emptyList())
-                    handler.post {
-                        if(n==seq && d.isShowing) {
-                            results.removeAllViews()
-                            if(matches.isEmpty()) results.label(t("Sem resultados online. Confira a rede ou use coordenadas.","No online results. Check network or use coordinates."))
-                            matches.forEach { p -> results.button(p.label.ifBlank { p.coords }) { choose(p) } }
-                            if(local.isNotEmpty()) results.label("Brasil • offline",19)
-                            local.forEach { p -> results.button(p.label) { choose(p) } }
-                        }
+                        val matches = runCatching { db.find(q,null,if(en)"en" else "pt-BR") }.getOrDefault(emptyList())
+                        handler.post {
+                            if(n==seq && d.isShowing) {
+                                results.removeAllViews()
+                                if(matches.isEmpty()) results.label(t("Sem resultados online. Confira a rede ou use coordenadas.","No online results. Check network or use coordinates."))
+                                matches.forEach { p -> results.button(p.label.ifBlank { p.coords }) { choose(p) } }
+                                if(local.isNotEmpty()) results.label("Brasil • offline",19)
+                                local.forEach { p -> results.button(p.label) { choose(p) } }
+                            }
                         }
                     }
                 }
@@ -283,9 +285,10 @@ class Main : Activity() {
         field.setOnEditorActionListener { _,_,_ -> query(); true }
         button(t("Pesquisar","Search"),true) { query() }
         addView(results)
+        if(db.read("fav").size>30) button(t("Todos os favoritos","All favorites")) { d.dismiss(); favorites() }
         for((title,list) in listOf(t("Recentes","Recent") to db.read("history"),t("Favoritos","Favorites") to db.read("fav"),"Rio de Janeiro" to rio)) {
             if(list.isNotEmpty()) label(title,19)
-            list.forEach { p -> button(p.label.ifBlank { p.coords }) { choose(p) } }
+            list.take(30).forEach { p -> button(p.label.ifBlank { p.coords }) { choose(p) } }
         }
     }
     private val accents = Regex("\\p{M}")
@@ -300,7 +303,7 @@ class Main : Activity() {
         }
     }
     private fun cities() = catalog
-    private fun favorites(): Dialog = sheet(t("Favoritos","Favorites")) { d ->
+    private fun favorites(page:Int=0): Dialog = sheet(t("Favoritos","Favorites")) { d ->
         val saved=db.read("fav")
         fun edit(p:Point) {
             sheet(t("Nome do local","Place name")) { form ->
@@ -316,13 +319,22 @@ class Main : Activity() {
             button(t("Importar","Import")) { pick(11,"*/*"); d.dismiss() }
             button(t("Exportar","Export")) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE,"GeoShift.json"),12) }
         }
-        saved.forEach { p ->
+        val lastPage = maxOf(0,(saved.size-1)/20)
+        val currentPage = page.coerceIn(0,lastPage)
+        if(lastPage>0) {
+            label("${currentPage+1} / ${lastPage+1}   •   ${saved.size}")
+            row().apply {
+                if(currentPage>0) button(t("Anterior","Previous")) { d.dismiss(); favorites(currentPage-1) }
+                if(currentPage<lastPage) button(t("Próxima","Next")) { d.dismiss(); favorites(currentPage+1) }
+            }
+        }
+        saved.drop(currentPage*20).take(20).forEach { p ->
             label(p.label.ifEmpty { p.coords },19)
             row().apply {
                 button(t("Mapa","Map")) { select(p); d.dismiss() }
                 button("GPS") { select(p); d.dismiss(); activate() }
                 button(t("Editar","Edit")) { edit(p) }
-                button(t("Excluir","Delete")) { db.write("fav",saved-p); d.dismiss(); favorites() }
+                button(t("Excluir","Delete")) { db.write("fav",saved-p); d.dismiss(); favorites(currentPage) }
             }
         }
     }
