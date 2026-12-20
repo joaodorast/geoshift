@@ -37,13 +37,22 @@ class Simulation : Service() {
                 .addAction(android.R.drawable.ic_delete,"Parar / Stop",stop).setOngoing(true).build())
             error = ""
             if (owned.isEmpty()) {
-                for (name in listOf("gps","network")) {
-                    if (name == "network" && name !in manager.allProviders) continue
-                    manager.addTestProvider(name,false,false,false,false,true,true,true,
-                        android.location.provider.ProviderProperties.POWER_USAGE_LOW,
-                        android.location.provider.ProviderProperties.ACCURACY_FINE)
-                    owned.add(name)
-                    manager.setTestProviderEnabled(name,true)
+                val available = manager.allProviders
+                for (name in listOf("gps","network","fused")) {
+                    if (name != "gps" && name !in available) continue
+                    try {
+                        manager.addTestProvider(name,false,false,false,false,true,true,true,
+                            android.location.provider.ProviderProperties.POWER_USAGE_LOW,
+                            android.location.provider.ProviderProperties.ACCURACY_FINE)
+                        owned.add(name)
+                        manager.setTestProviderEnabled(name,true)
+                    } catch (e:Exception) {
+                        if(name=="gps") throw e
+                        if(name in owned) {
+                            manager.removeTestProvider(name)
+                            owned.remove(name)
+                        }
+                    }
                 }
             }
             current = Point.parse(intent.getStringExtra("point").orEmpty()) ?: error("GPS")
@@ -69,14 +78,18 @@ class Simulation : Service() {
                 else { p = p.move(r[1].toDouble(),step); velocity = speed }
             }
             previous = now
-            for (name in owned) manager.setTestProviderLocation(name,Location(name).apply {
+            for (name in owned.toList()) try { manager.setTestProviderLocation(name,Location(name).apply {
                 latitude = p.lat
                 longitude = p.lon
                 accuracy = precision
                 speed = velocity
                 time = System.currentTimeMillis()
                 elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-            })
+            }) } catch(e:Exception) {
+                if(name=="gps") throw e
+                manager.removeTestProvider(name)
+                owned.remove(name)
+            }
             current = p
             main.postDelayed({ tick() },1000)
         } catch (e: Exception) { fail(e) }
