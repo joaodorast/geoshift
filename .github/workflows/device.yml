@@ -28,7 +28,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            gradle connectedDebugAndroidTest
+            gradle :app:connectedDebugAndroidTest
             python3 tests/device.py
       - uses: actions/upload-artifact@v4
         if: always()
