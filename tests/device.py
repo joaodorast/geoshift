@@ -17,11 +17,16 @@ def capture(name):
     (folder / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
 
 def node(text):
-    for _ in range(4):
+    for _ in range(7):
         time.sleep(.7)
         shell("uiautomator", "dump", "/sdcard/view.xml")
         xml = shell("cat", "/sdcard/view.xml")
         (folder / "view.xml").write_text(xml)
+        if "Quickstep isn" in xml or "System UI isn" in xml:
+            wait = next(x for x in ET.fromstring(xml).iter("node") if x.get("text")=="Wait")
+            a,b,c,d = map(int,re.findall(r"\d+", wait.get("bounds")))
+            shell("input","tap",str((a+c)//2),str((b+d)//2))
+            continue
         for item in ET.fromstring(xml).iter("node"):
             if text.casefold() in item.get("text", "").casefold():
                 print("OK", text, flush=True)
@@ -40,6 +45,7 @@ try:
     adb("install", "app/build/outputs/apk/debug/app-debug.apk")
     shell("logcat", "-c")
     launch()
+    node("Usar o mapa")
     capture("01-guia")
     tap("Usar o mapa")
     capture("02-mapa")
