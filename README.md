@@ -1,10 +1,14 @@
-# GeoShift 1.0.0
+# GeoShift 1.0.1
+
+[Baixar para Android](https://geoshift-android.vercel.app/) · [Código da página React](site/main.jsx) · [Publicações](https://github.com/joaodorast/geoshift/releases)
+
+A versão 1.0.1 separa a busca local das consultas de rede, limita a lista a 20 favoritos por página e detalha a idade e a precisão da posição em Ajustes. Se já instalou a 1.0.0, exporte seus favoritos e preserve seus perfis VPN antes de desinstalar. Os certificados de desenvolvimento podem ser diferentes.
 
 Aplicativo nativo para Android 10 ou posterior. Oferece localização simulada pelas APIs de teste do Android e um túnel WireGuard opcional e independente. Sem cadastro, anúncios ou cobrança pelo GPS.
 
 ## Instalação
 
-1. Baixe [GeoShift-v1.0.0.apk](https://github.com/joaodorast/geoshift/releases/tag/v1.0.0) e SHA256SUMS da mesma publicação. Confira o hash com `Get-FileHash .\GeoShift-v1.0.0.apk` no PowerShell.
+1. Baixe [GeoShift-v1.0.1.apk](https://github.com/joaodorast/geoshift/releases/tag/v1.0.1) e SHA256SUMS da mesma publicação. Confira o hash com `Get-FileHash .\GeoShift-v1.0.1.apk` no PowerShell.
 2. Abra o APK no telefone. Se solicitado, permita a instalação por essa fonte e revogue a permissão depois. A versão usa chave de desenvolvimento gerada no ambiente de compilação. Artefatos de execuções diferentes podem ter assinaturas diferentes. Exporte seus favoritos e mantenha os perfis originais protegidos antes de desinstalar uma versão incompatível.
 3. Para habilitar o GPS virtual, abra Ajustes → Guia inicial. Em Sobre o telefone, toque sete vezes no número da versão ou da compilação. Na Samsung, procure Informações do software. Volte a Sistema → Opções do desenvolvedor → Selecionar app de localização simulada e escolha GeoShift. Os nomes variam conforme o fabricante.
 4. Ligue a localização do Android. Conceda localização precisa durante o uso ao ativar. Em Android 13 ou superior, habilite notificações em Ajustes para ver o botão Parar na cortina. Não é preciso root.
@@ -43,6 +47,14 @@ gradle clean test assembleDebug assembleRelease lint
 
 O APK fica em app/build/outputs/apk/release/app-release.apk. O projeto usa Kotlin, Android Views, LocationManager, osmdroid, Geocoder do Android, SharedPreferences e o backend Go do WireGuard. A interface fica em Main, o serviço em Simulation, os perfis em Vault, os locais em Places e a geometria em Point, em app/src/main/java/br/geoshift. Os registros em assets/br usam código IBGE no nome e latitude|longitude|nome no conteúdo. A tarefa packCities valida as linhas e as reúne em br.txt para o APK. O módulo probe é um leitor de localização independente para testes. Apenas o APK de app é publicado.
 
-Os testes unitários ficam em app/src/test. Os testes de armazenamento em app/src/androidTest verificam o catálogo, favoritos e perfis WireGuard válidos e inválidos. O teste gera material criptográfico descartável no emulador. A automação Android compila main e publica a etiqueta v1.0.0 após verificar a assinatura. Para o teste de interface use Actions → Teste em dispositivo → Run workflow. O script tests/device.py usa ADB em emulador descartável, muda permissões de teste e salva capturas. Para reproduzir a leitura externa, use um emulador Android 15 descartável, ADB e Python 3. Execute `gradle assembleDebug assembleDebugAndroidTest`, `gradle :app:connectedDebugAndroidTest` e `python tests/device.py`. O leitor usa pacote e processo separados e recebe atualizações do LocationManager. Ele envia uma URI geo por ACTION_SEND para um receptor de teste local. Não há envio para contatos. A restauração é medida em relação ao GPS do emulador, sem localização simulada pelo GeoShift.
+Os testes unitários ficam em app/src/test. Os testes de armazenamento em app/src/androidTest verificam o catálogo, favoritos e perfis WireGuard válidos e inválidos. O teste gera material criptográfico descartável no emulador. A automação Android compila main e publica a etiqueta v1.0.1 após verificar a assinatura. Para o teste de interface use Actions → Teste em dispositivo → Run workflow. O script tests/device.py usa ADB em emulador descartável, muda permissões de teste e salva capturas. Para reproduzir a leitura externa, use um emulador Android 15 descartável, ADB e Python 3. Execute `gradle assembleDebug assembleDebugAndroidTest`, `gradle :app:connectedDebugAndroidTest` e `python tests/device.py`. O leitor usa pacote e processo separados e recebe atualizações do LocationManager. Ele envia uma URI geo por ACTION_SEND para um receptor de teste local. Não há envio para contatos. A restauração é medida em relação ao GPS do emulador, sem localização simulada pelo GeoShift.
 
 Consulte os [resultados das execuções](https://github.com/joaodorast/geoshift/actions) para identificar os testes efetivamente concluídos.
+
+## Página de download
+
+O aplicativo Android usa Kotlin. O diretório site contém a página pública feita em JavaScript com React e Framer Motion, com imagens WebP e Manrope hospedadas no mesmo domínio. A foto ilustrativa da orla e a arte do escudo foram geradas para a página. As telas do Android são capturas de emulador.
+
+Com Node 24, execute `npm ci`, `npm run build` e `node check.cjs` dentro de site. O último comando requer internet para comparar o tamanho e o SHA-256 com a publicação oficial. A saída estática fica em site/dist. A página é publicada na Vercel. Alterar a branch por si só não atualiza a implantação manual.
+
+O visitante pode escolher um APK para conferir a integridade. O navegador calcula o SHA-256 localmente. Essa conferência identifica uma cópia da versão publicada e não equivale a uma análise de segurança do software.
