@@ -94,6 +94,8 @@ class Main : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         db = Places(this)
+        Simulation.speed=prefs.getFloat("speed",1.5f)
+        Simulation.precision=prefs.getFloat("accuracy",5f)
         pending = state?.getString("pending").orEmpty()
         point = db.read("selected").firstOrNull() ?: rio.first()
         Configuration.getInstance().apply {
@@ -326,8 +328,11 @@ class Main : Activity() {
         val speed=input("m/s",Simulation.speed.toString())
         val accuracy=input(t("Precisão • m","Accuracy • m"),Simulation.precision.toString())
         button(t("Aplicar parâmetros","Apply settings")) {
-            Simulation.speed=speed.text.toString().toFloatOrNull()?.takeIf { it in 0.1f..350f } ?: return@button say("0.1 – 350 m/s")
-            Simulation.precision=accuracy.text.toString().toFloatOrNull()?.takeIf { it in 1f..10000f } ?: return@button say("1 – 10000 m")
+            val newSpeed=speed.text.toString().toFloatOrNull()?.takeIf { it in 0.1f..350f } ?: return@button say("0.1 – 350 m/s")
+            val newAccuracy=accuracy.text.toString().toFloatOrNull()?.takeIf { it in 1f..10000f } ?: return@button say("1 – 10000 m")
+            Simulation.speed=newSpeed
+            Simulation.precision=newAccuracy
+            prefs.edit().putFloat("speed",newSpeed).putFloat("accuracy",newAccuracy).apply()
             say("OK")
         }
         button(t("Ir até o ponto selecionado","Travel to selected point"),true) {
@@ -351,17 +356,30 @@ class Main : Activity() {
         button(t("Guia inicial","Setup guide")) { tutorial() }
         button(t("Permissões e bateria","Permissions and battery")) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
         if(Build.VERSION.SDK_INT>=33) button(t("Permitir notificações","Allow notifications")) { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8) }
+        label(t("Segundo plano","Background"),19)
+        addView(CheckBox(this@Main).apply {
+            setTextColor(ink)
+            text=t("Parar GPS ao remover o GeoShift dos recentes","Stop GPS when swiping GeoShift away")
+            isChecked=prefs.getBoolean("stopOnRemove",false)
+            setOnCheckedChangeListener { _,value -> prefs.edit().putBoolean("stopOnRemove",value).apply() }
+        },-1,-2)
+        label(t("O GPS continua ao trocar de app. A economia de bateria pode interromper atualizações com a tela desligada.","GPS continues across apps. Battery saving may interrupt screen-off updates."))
         label(t("Diagnóstico","Diagnostics"),19)
         val last=try {
             if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
                 getSystemService(LocationManager::class.java).getLastKnownLocation("gps") else null
         } catch (_: SecurityException) { null }
         label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.0\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
+        if(last!=null) {
+            val difference=FloatArray(1)
+            android.location.Location.distanceBetween(point.lat,point.lon,last.latitude,last.longitude,difference)
+            label(t("Distância entre seleção e último GPS","Selection to last GPS distance")+" • %.1f m".format(difference[0]))
+        }
         label(t("Privacidade","Privacy"),19)
         label(t("O mapa consulta o OpenStreetMap. Buscas e pontos são enviados ao geocodificador do Android. O teste de IP consulta ipify. Perfis VPN ficam criptografados aqui.","Map tiles use OpenStreetMap. Queries and pins go to Android Geocoder. IP checks use ipify. VPN profiles are encrypted locally."))
         button(t("Limpar histórico","Clear history")) { db.write("history",emptyList()); say("OK") }
         button(t("Restaurar preferências","Reset preferences")) {
-            prefs.edit().remove("light").remove("en").remove("intro").remove("selected").apply()
+            prefs.edit().remove("light").remove("en").remove("intro").remove("selected").remove("stopOnRemove").remove("speed").remove("accuracy").apply()
             Simulation.precision=5f; Simulation.speed=1.5f; d.dismiss(); recreate()
         }
     }
