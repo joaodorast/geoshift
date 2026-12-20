@@ -9,7 +9,7 @@ import java.util.Locale;
 
 public class Reader extends Activity implements LocationListener {
     private LocationManager manager;
-    private TextView gps, network;
+    private TextView gps, network, fused;
     private String coords;
 
     @Override public void onCreate(Bundle state) {
@@ -24,7 +24,8 @@ public class Reader extends Activity implements LocationListener {
         root.addView(title);
         gps = new TextView(this);
         network = new TextView(this);
-        for (TextView row : new TextView[]{gps,network}) {
+        fused = new TextView(this);
+        for (TextView row : new TextView[]{gps,network,fused}) {
             row.setTextSize(18);
             row.setPadding(15,40,15,40);
             root.addView(row);
@@ -43,7 +44,7 @@ public class Reader extends Activity implements LocationListener {
     @Override protected void onResume() {
         super.onResume();
         try {
-            for (String provider : new String[]{"gps","network"}) {
+            for (String provider : new String[]{"gps","network","fused"}) {
                 if (manager.getAllProviders().contains(provider))
                     manager.requestLocationUpdates(provider, 0, 0, this);
             }
@@ -54,7 +55,7 @@ public class Reader extends Activity implements LocationListener {
         boolean isGps = "gps".equals(loc.getProvider());
         String value = String.format(Locale.US,"%.6f,%.6f",loc.getLatitude(),loc.getLongitude());
         if (isGps) coords = value;
-        (isGps ? gps : network).setText(loc.getProvider() + " " + value + " mock=" + loc.isFromMockProvider());
+        (isGps ? gps : "fused".equals(loc.getProvider()) ? fused : network).setText(loc.getProvider() + " " + value + " mock=" + loc.isFromMockProvider());
     }
     @Override public void onPause() { manager.removeUpdates(this); super.onPause(); }
     @Override public void onProviderEnabled(String s) {}
