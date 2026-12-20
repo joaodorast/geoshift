@@ -45,6 +45,9 @@ class Main : Activity() {
     private var vpnDialog: Dialog? = null
     private var vpnText: TextView? = null
     private var serial = 0
+    private var routePick = false
+    private var stopping = false
+    private lateinit var hint: TextView
     private var movedByUser = false
     private fun dp(i:Int) = (resources.displayMetrics.density*i).toInt()
     private fun box() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
@@ -108,7 +111,7 @@ class Main : Activity() {
         top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha=0f; animate().alpha(1f).setDuration(450).start() },dp(48),dp(48))
         top.label("GeoShift",24).layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
         top.button(t("Ajustes","Settings")) { settings() }
-        root.button(t("⌕    Endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
+        root.button(t("Buscar endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
         val frame = FrameLayout(this)
         map = MapView(this).apply {
             setTileSource(TileSourceFactory.MAPNIK)
@@ -145,20 +148,26 @@ class Main : Activity() {
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
         val lower = box()
         status = lower.label("").apply { setTextColor(accent); textSize=13f }
-        lower.label(t("LOCALIZAÇÃO SELECIONADA","SELECTED LOCATION"),11).apply { letterSpacing=.12f; setTextColor(accent) }
+        hint = lower.label("",14)
         address = lower.label("",19).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
         coords = lower.label("").apply { typeface=Typeface.MONOSPACE }
-        val links = lower.row()
-        links.button(t("★ Locais","★ Places")) { favorites() }
-        links.button("VPN") { vpn() }
-        links.button(t("Mais  ↑","More  ↑")) { controls() }
         val actions = lower.row()
-        start = actions.button("",true) { activate() }
-        stop = actions.button(t("Parar GPS","Stop GPS")) { stopService(Intent(this,Simulation::class.java)) }
+        start = actions.button(t("Ativar GPS virtual","Start virtual GPS"),true) { activate() }
+        stop = actions.button(t("Parar GPS e voltar ao local real","Stop GPS and restore location"),true) {
+            stopping=true
+            routePick=false
+            handler.removeCallbacks(center)
+            movedByUser=false
+            stopService(Intent(this,Simulation::class.java))
+        }
+        val links = lower.row()
+        links.button(t("Favoritos","Favorites")) { favorites() }
+        links.button("VPN") { vpn() }
+        links.button(t("Trajeto","Route")) { controls() }
         val scroll = ScrollView(this).apply { addView(lower) }
         root.addView(scroll,-1,-2)
         root.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
-            val max = (root.height * .52).toInt()
+            val max = (root.height * .62).toInt()
             val h = minOf(lower.measuredHeight,max)
             if(h>0 && scroll.layoutParams.height!=h) scroll.layoutParams = scroll.layoutParams.apply { height=h }
         }
@@ -178,11 +187,18 @@ class Main : Activity() {
         address.text = point.label.ifBlank { t("Ponto selecionado","Selected point") }
         coords.text = String.format(Locale.US,"%.6f   /   %.6f",point.lat,point.lon)
     }
-    private fun select(p:Point,pan:Boolean=true) {
+    private fun select(p:Point,pan:Boolean=true,applyLive:Boolean=true) {
         if(pan) { movedByUser=false; handler.removeCallbacks(center) }
         point=p; render(); db.write("selected",listOf(p))
         if(pan) map.controller.setCenter(GeoPoint(p.lat.coerceIn(-85.0511,85.0511),p.lon))
         pin.animate().cancel(); pin.translationY = -dp(28).toFloat(); pin.animate().translationY(-dp(17).toFloat()).setDuration(270).start()
+        if(applyLive && !stopping && Simulation.current!=null) {
+            if(routePick) {
+                Simulation.destination=p
+                Simulation.paused=false
+                routePick=false
+            } else activate()
+        }
         val id=++serial
         if(p.label.isEmpty()) db.reverse.execute {
             val result = runCatching { db.find("",p,if(en)"en" else "pt-BR").firstOrNull() }.getOrNull()
@@ -200,10 +216,17 @@ class Main : Activity() {
                 Simulation.paused -> t("pausado","paused")
                 else -> t("em movimento","moving")
             }
-            val newStatus = "GPS  $gpsState     •     VPN  $v"
+            if(live==null) { stopping=false; routePick=false }
+            val newStatus = "GPS virtual • $gpsState" + if(Vault.active.isBlank()) "" else "   •   VPN $v"
             if(status.text!=newStatus) status.text=newStatus
-            val startLabel = if(live==null) t("Ativar GPS virtual","Start virtual GPS") else t("Mover GPS","Move GPS")
-            if(start.text!=startLabel) start.text=startLabel
+            val help = when {
+                live==null -> t("Busque um local ou toque no mapa. Depois, ative o GPS.","Search or tap the map, then start GPS.")
+                routePick -> t("Escolha o destino para iniciar o trajeto.","Choose a destination to start the route.")
+                Simulation.destination!=null -> t("Destino selecionado. Toque em Trajeto para controlar.","Destination selected. Tap Route for controls.")
+                else -> t("Ao trocar o ponto, o GPS muda automaticamente.","Selecting a point updates GPS automatically.")
+            }
+            if(hint.text!=help) hint.text=help
+            start.visibility = if(live==null) View.VISIBLE else View.GONE
             stop.visibility = if(live==null) View.GONE else View.VISIBLE
             vpnText?.text = "VPN  •  $v\n" + if(Vault.busy) "…" else Vault.message
             handler.postDelayed(this,700)
@@ -229,7 +252,7 @@ class Main : Activity() {
         button(t("Sobre o telefone","About phone")) { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
         label(t("2   Em Opções do desenvolvedor, abra Selecionar app de localização simulada e escolha GeoShift.","2   In Developer options, select GeoShift as the mock location app."))
         button(t("Opções do desenvolvedor","Developer options")) { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-        label(t("3   Ligue a localização, escolha um ponto e ative o GPS. Alguns apps rejeitam simulações. Para mudar o IP, importe um servidor na aba VPN.","3   Turn location on, pick a point and start GPS. Some apps reject mock positions. Import a VPN profile to change IP."))
+        label(t("3   Escolha o local e toque em Ativar GPS virtual. Para trocar, escolha outro ponto. Alguns apps ignoram o GPS simulado. A VPN é opcional e muda apenas o IP.","3   Turn location on, pick a point and start GPS. Some apps reject mock positions. Import a VPN profile to change IP."))
         button(t("Usar o mapa","Explore map"),true) { prefs.edit().putBoolean("intro",true).apply(); d.dismiss() }
     }
     private fun fine() = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
@@ -339,14 +362,14 @@ class Main : Activity() {
             label(p.label.ifEmpty { p.coords },19)
             row().apply {
                 button(t("Mapa","Map")) { select(p); d.dismiss() }
-                button("GPS") { select(p); d.dismiss(); activate() }
+                button("GPS") { routePick=false; select(p,applyLive=false); d.dismiss(); activate() }
                 button(t("Editar","Edit")) { edit(p) }
                 button(t("Excluir","Delete")) { db.write("fav",saved-p); d.dismiss(); favorites(currentPage) }
             }
         }
     }
     private fun controls() = sheet(t("Movimento","Motion")) { d ->
-        label(t("Ative o GPS na origem e selecione o destino no mapa. O percurso segue em linha direta.","Start GPS at the origin, then pick a destination. Travel follows a direct path."))
+        label(t("Ative o GPS na origem. Toque em Escolher destino e selecione o próximo ponto.","Start GPS at the origin. Tap Choose destination and select the next point."))
         val speed=input("m/s",Simulation.speed.toString())
         val accuracy=input(t("Precisão • m","Accuracy • m"),Simulation.precision.toString())
         button(t("Aplicar parâmetros","Apply settings")) {
@@ -357,15 +380,15 @@ class Main : Activity() {
             prefs.edit().putFloat("speed",newSpeed).putFloat("accuracy",newAccuracy).apply()
             say("OK")
         }
-        button(t("Ir até o ponto selecionado","Travel to selected point"),true) {
+        button(if(routePick) t("Cancelar escolha","Cancel selection") else t("Escolher destino","Choose destination"),true) {
             if(Simulation.current==null) say(t("Ative o GPS primeiro","Start GPS first"))
-            else { Simulation.destination=point; Simulation.paused=false; d.dismiss() }
+            else { routePick=!routePick; d.dismiss() }
         }
         button(t("Pausar / continuar","Pause / resume")) { Simulation.paused=!Simulation.paused; say(if(Simulation.paused)"Ⅱ" else "▶") }
         label(t("Mover 10 metros","Move 10 meters"),19)
         row().apply {
             listOf("↑","→","↓","←").forEachIndexed { i,s -> button(s) {
-                Simulation.current?.let { select(it.move(i*90.0,10.0)); activate() } ?: say(t("GPS inativo","GPS off"))
+                Simulation.current?.let { routePick=false; select(it.move(i*90.0,10.0)) } ?: say(t("GPS inativo","GPS off"))
             } }
         }
     }
@@ -391,7 +414,7 @@ class Main : Activity() {
             if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
                 getSystemService(LocationManager::class.java).getLastKnownLocation("gps") else null
         } catch (_: SecurityException) { null }
-        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.1\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
+        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.2\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
         if(last!=null) {
             val age=((SystemClock.elapsedRealtimeNanos()-last.elapsedRealtimeNanos)/1_000_000_000L).coerceAtLeast(0)
             val source=if(last.isFromMockProvider) t("Simulado","Mock") else t("Provedor do aparelho","Device provider")
