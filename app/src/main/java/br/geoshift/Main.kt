@@ -44,6 +44,37 @@ class Main : Activity() {
     private var pending = ""
     private var vpnDialog: Dialog? = null
     private var vpnText: TextView? = null
+    private val installed by lazy { packageManager.getPackageInfo(packageName,0).versionName.orEmpty() }
+    private val updater=java.util.concurrent.Executors.newSingleThreadExecutor()
+    private lateinit var updateBanner:Button
+    private var checking=false
+    private var checkedAt=0L
+    private fun checkRelease(manual:Boolean=false) {
+        if(checking) return
+        val now=SystemClock.elapsedRealtime()
+        if(!manual && checkedAt!=0L && now-checkedAt<900000L) return
+        checking=true
+        checkedAt=now
+        if(manual) say(t("Verificando versão…","Checking for updates…"))
+        updater.execute {
+            val version=runCatching { Updates.latest() }.getOrNull()
+            handler.post {
+                checking=false
+                if(!isDestroyed && !isFinishing) {
+                    if(version==null) {
+                        if(manual) say(t("Sem resposta do GitHub. Tente mais tarde.","GitHub unavailable. Try later."))
+                    } else if(Updates.newer(version,installed)) {
+                        updateBanner.text=t("Atualização disponível • baixar v$version","Update available • get v$version")
+                        updateBanner.visibility=View.VISIBLE
+                        if(manual) open(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.releases)))
+                    } else {
+                        updateBanner.visibility=View.GONE
+                        if(manual) say(t("Você já tem a versão mais recente: $installed","Already up to date: $installed"))
+                    }
+                }
+            }
+        }
+    }
     private var serial = 0
     private var routePick = false
     private var stopping = false
@@ -109,8 +140,10 @@ class Main : Activity() {
         val root = box().apply { setPadding(dp(9),dp(5),dp(9),dp(9)) }
         val top = root.row()
         top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha=0f; animate().alpha(1f).setDuration(450).start() },dp(48),dp(48))
-        top.label("GeoShift",24).layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
+        top.label("GeoShift  v$installed",18).apply { setTypeface(null,Typeface.BOLD) }.layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
         top.button(t("Ajustes","Settings")) { settings() }
+        updateBanner=root.button("",true) { open(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.releases))) }
+        updateBanner.visibility=View.GONE
         root.button(t("Buscar endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
         val frame = FrameLayout(this)
         map = MapView(this).apply {
@@ -232,9 +265,9 @@ class Main : Activity() {
             handler.postDelayed(this,700)
         }
     }
-    override fun onResume() { super.onResume(); map.onResume(); refresh.run() }
+    override fun onResume() { super.onResume(); map.onResume(); refresh.run(); checkRelease() }
     override fun onPause() { handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
-    override fun onDestroy() { db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
+    override fun onDestroy() { updater.shutdownNow(); db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
     override fun onSaveInstanceState(outState:Bundle) { outState.putString("pending",pending); super.onSaveInstanceState(outState) }
     private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
     private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
@@ -393,6 +426,9 @@ class Main : Activity() {
         }
     }
     private fun settings() = sheet(t("Ajustes","Settings")) { d ->
+        label(t("Versão instalada • $installed","Installed version • $installed"),19)
+        button(t("Verificar atualização","Check for updates")) { checkRelease(true) }
+        label(t("Ao abrir, o app consulta a versão pública no GitHub sem enviar sua localização.","At launch the app checks GitHub for updates without sending your location."))
         fun toggle(key:String) { prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply(); d.dismiss(); recreate() }
         row().apply {
             button(if(light)t("Tema escuro","Dark") else t("Tema claro","Light")) { toggle("light") }
@@ -414,7 +450,7 @@ class Main : Activity() {
             if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
                 getSystemService(LocationManager::class.java).getLastKnownLocation("gps") else null
         } catch (_: SecurityException) { null }
-        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.2\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
+        label("Android ${Build.VERSION.RELEASE}  •  GeoShift $installed\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
         if(last!=null) {
             val age=((SystemClock.elapsedRealtimeNanos()-last.elapsedRealtimeNanos)/1_000_000_000L).coerceAtLeast(0)
             val source=if(last.isFromMockProvider) t("Simulado","Mock") else t("Provedor do aparelho","Device provider")
