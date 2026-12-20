@@ -330,7 +330,10 @@ class Main : Activity() {
         button(t("Permissões e bateria","Permissions and battery")) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
         if(Build.VERSION.SDK_INT>=33) button(t("Permitir notificações","Allow notifications")) { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8) }
         label(t("Diagnóstico","Diagnostics"),19)
-        val last=if(fine()) runCatching { getSystemService(LocationManager::class.java).getLastKnownLocation("gps") }.getOrNull() else null
+        val last=try {
+            if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
+                getSystemService(LocationManager::class.java).getLastKnownLocation("gps") else null
+        } catch (_: SecurityException) { null }
         label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.0\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
         label(t("Privacidade","Privacy"),19)
         label(t("O mapa consulta o OpenStreetMap. Buscas e pontos são enviados ao geocodificador do Android. O teste de IP consulta ipify. Perfis VPN ficam criptografados aqui.","Map tiles use OpenStreetMap. Queries and pins go to Android Geocoder. IP checks use ipify. VPN profiles are encrypted locally."))
