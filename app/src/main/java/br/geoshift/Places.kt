@@ -10,6 +10,19 @@ class Places(context: Context) {
     val prefs = context.getSharedPreferences("places",0)
     private val app = context.applicationContext
     val worker = Executors.newSingleThreadExecutor()
+    // Uma consulta pendente por tipo. Nunca bloquear a fila de arquivos com o geocodificador.
+    private fun geocoderQueue() = java.util.concurrent.ThreadPoolExecutor(
+        1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(1),
+        java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()
+    ).apply { allowCoreThreadTimeOut(true) }
+    val reverse = geocoderQueue()
+    val online = geocoderQueue()
+    fun close() {
+        reverse.shutdownNow()
+        online.shutdownNow()
+        worker.shutdownNow()
+    }
     private val cache = android.util.LruCache<String,List<Point>>(60)
     fun decode(raw: String): List<Point> {
         val a = JSONArray(raw)
