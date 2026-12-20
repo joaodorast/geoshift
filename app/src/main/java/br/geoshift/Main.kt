@@ -1,0 +1,420 @@
+package br.geoshift
+
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.location.LocationManager
+import android.net.*
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.*
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.*
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
+import java.net.URL
+import java.util.Locale
+
+class Main : Activity() {
+    private lateinit var db: Places
+    private val prefs get() = db.prefs
+    private val en get() = prefs.getBoolean("en",false)
+    private val light get() = prefs.getBoolean("light",false)
+    private fun t(pt:String,english:String) = if(en) english else pt
+    private val bg get() = Color.parseColor(if(light) "#F2F7F5" else "#091210")
+    private val panel get() = Color.parseColor(if(light) "#DDEDE6" else "#1B302A")
+    private val ink get() = if(light) Color.BLACK else Color.WHITE
+    private val mint = Color.parseColor("#50E39C")
+    private val accent get() = if(light) Color.parseColor("#006441") else mint
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var map: MapView
+    private lateinit var point: Point
+    private lateinit var address: TextView
+    private lateinit var coords: TextView
+    private lateinit var status: TextView
+    private lateinit var start: Button
+    private lateinit var stop: Button
+    private lateinit var pin: ImageView
+    private var pending = ""
+    private var vpnDialog: Dialog? = null
+    private var vpnText: TextView? = null
+    private var serial = 0
+    private fun dp(i:Int) = (resources.displayMetrics.density*i).toInt()
+    private fun box() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+    private fun LinearLayout.row() = LinearLayout(this@Main).also { addView(it,-1,-2) }
+    private fun LinearLayout.label(s:String,size:Int=15) = TextView(this@Main).apply {
+        text = s; textSize = size.toFloat(); setTextColor(ink)
+        setPadding(dp(10),dp(7),dp(10),dp(7))
+        if(size>=19) setTypeface(null,Typeface.BOLD)
+        this@label.addView(this,-1,-2)
+    }
+    private fun LinearLayout.button(s:String,primary:Boolean=false, action:()->Unit) = Button(this@Main).apply {
+        text = s; isAllCaps = false; textSize = 14f; minWidth = 0; minimumWidth = 0
+        setTextColor(if(primary) Color.BLACK else ink)
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33888888),
+            GradientDrawable().apply { setColor(if(primary) mint else panel); cornerRadius = dp(16).toFloat() },null)
+        setPadding(dp(9),dp(10),dp(9),dp(10)); minimumHeight = dp(48)
+        setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); action() }
+        val horizontal = this@button.orientation == LinearLayout.HORIZONTAL
+        this@button.addView(this,LinearLayout.LayoutParams(if(horizontal) 0 else -1,-2,if(horizontal) 1f else 0f).apply {
+            setMargins(dp(3),dp(3),dp(3),dp(3))
+        })
+    }
+    private fun LinearLayout.input(h:String,value:String="") = EditText(this@Main).apply {
+        hint=h; setText(value); setTextColor(ink); setHintTextColor(accent); setSingleLine()
+        this@input.addView(this,-1,-2)
+    }
+    private fun sheet(title:String,build:LinearLayout.(Dialog)->Unit):Dialog {
+        val d = Dialog(this,if(light) android.R.style.Theme_Material_Light_NoActionBar else android.R.style.Theme_Material_NoActionBar)
+        val content = box().apply {
+            setPadding(dp(15),dp(16),dp(15),dp(20))
+            button(t("‹   Voltar","‹   Back")) { d.dismiss() }
+            label(title,25)
+            build(d)
+        }
+        d.setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(content); isFillViewport=true })
+        insets(d.window!!)
+        d.show()
+        return d
+    }
+    private fun insets(w:Window) {
+        w.decorView.setOnApplyWindowInsetsListener { v,i ->
+            v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
+            i.consumeSystemWindowInsets()
+        }
+    }
+    private fun say(s:String) = Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        db = Places(this)
+        pending = state?.getString("pending").orEmpty()
+        point = db.read("selected").firstOrNull() ?: rio.first()
+        Configuration.getInstance().apply {
+            userAgentValue = "GeoShift/1.0 (github.com/joaodorast/geoshift)"
+            osmdroidBasePath = filesDir
+            osmdroidTileCache = java.io.File(cacheDir,"tiles")
+        }
+        val root = box().apply { setPadding(dp(9),dp(5),dp(9),dp(9)) }
+        val top = root.row()
+        top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha=0f; animate().alpha(1f).setDuration(450).start() },dp(48),dp(48))
+        top.label("GeoShift",24).layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
+        top.button(t("Ajustes","Settings")) { settings() }
+        root.button(t("⌕    Endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
+        val frame = FrameLayout(this)
+        map = MapView(this).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+            controller.setZoom(15.0)
+            controller.setCenter(GeoPoint(point.lat,point.lon))
+            overlays.add(MapEventsOverlay(object:MapEventsReceiver {
+                override fun singleTapConfirmedHelper(p:GeoPoint):Boolean { select(Point(p.latitude,p.longitude)); return true }
+                override fun longPressHelper(p:GeoPoint) = singleTapConfirmedHelper(p)
+            }))
+            addMapListener(object:MapListener {
+                override fun onZoom(e:ZoomEvent) = false
+                override fun onScroll(e:ScrollEvent):Boolean {
+                    handler.removeCallbacks(center)
+                    handler.postDelayed(center,550)
+                    return false
+                }
+            })
+        }
+        frame.addView(map,-1,-1)
+        pin = ImageView(this).apply { setImageResource(R.drawable.logo); translationY = -dp(14).toFloat() }
+        frame.addView(pin,FrameLayout.LayoutParams(dp(43),dp(43),Gravity.CENTER))
+        frame.addView(TextView(this).apply {
+            text=" © OpenStreetMap contributors "; setBackgroundColor(0xddffffff.toInt()); setTextColor(Color.BLACK)
+            setOnClickListener { open(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.openstreetmap.org/copyright"))) }
+        },FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END))
+        root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
+        val lower = box()
+        status = lower.label("").apply { setTextColor(accent); textSize=13f }
+        address = lower.label("",19).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
+        coords = lower.label("").apply { typeface=Typeface.MONOSPACE }
+        val links = lower.row()
+        links.button(t("★ Locais","★ Places")) { favorites() }
+        links.button("VPN") { vpn() }
+        links.button(t("Mais  ↑","More  ↑")) { controls() }
+        val actions = lower.row()
+        start = actions.button("",true) { activate() }
+        stop = actions.button(t("Parar GPS","Stop GPS")) { stopService(Intent(this,Simulation::class.java)) }
+        val scroll = ScrollView(this).apply { addView(lower) }
+        root.addView(scroll,-1,-2)
+        root.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            val max = (root.height * .52).toInt()
+            val h = minOf(lower.measuredHeight,max)
+            if(h>0 && scroll.layoutParams.height!=h) scroll.layoutParams = scroll.layoutParams.apply { height=h }
+        }
+        setContentView(root)
+        insets(window)
+        render()
+        if(!prefs.getBoolean("intro",false)) tutorial()
+    }
+    private val center = Runnable {
+        if(kotlin.math.abs(point.lat)>85.0511 && kotlin.math.abs(map.mapCenter.latitude)>85.0) return@Runnable
+        val p = map.mapCenter
+        if(kotlin.math.abs(p.latitude-point.lat)>0.00003 || kotlin.math.abs(p.longitude-point.lon)>0.00003)
+            select(Point(p.latitude,p.longitude),false)
+    }
+    private fun render() {
+        address.text = point.label.ifBlank { t("Ponto selecionado","Selected point") }
+        coords.text = String.format(Locale.US,"%.6f   /   %.6f",point.lat,point.lon)
+    }
+    private fun select(p:Point,pan:Boolean=true) {
+        point=p; render(); db.write("selected",listOf(p))
+        if(pan) map.controller.setCenter(GeoPoint(p.lat.coerceIn(-85.0511,85.0511),p.lon))
+        pin.animate().cancel(); pin.translationY = -dp(28).toFloat(); pin.animate().translationY(-dp(14).toFloat()).setDuration(270).start()
+        val id=++serial
+        if(p.label.isEmpty()) db.worker.execute {
+            val result = runCatching { db.find("",p,if(en)"en" else "pt-BR").firstOrNull() }.getOrNull()
+            handler.post { if(id==serial && result!=null) { point=result; render(); db.write("selected",listOf(result)) } }
+        }
+    }
+    private val refresh = object:Runnable {
+        override fun run() {
+            val live = Simulation.current
+            val v = Vault.active.ifEmpty { t("desligada","off") }
+            status.text = "GPS  " + (if(live==null) t("inativo","off") else t("ativo","on")) + "     •     VPN  " + v
+            start.text = if(live==null) t("Ativar GPS virtual","Start virtual GPS") else t("Mover GPS","Move GPS")
+            stop.visibility = if(live==null) View.GONE else View.VISIBLE
+            vpnText?.text = "VPN  •  $v\n" + if(Vault.busy) "…" else Vault.message
+            handler.postDelayed(this,700)
+        }
+    }
+    override fun onResume() { super.onResume(); map.onResume(); refresh.run() }
+    override fun onPause() { handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
+    override fun onDestroy() { db.worker.shutdownNow(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
+    override fun onSaveInstanceState(outState:Bundle) { outState.putString("pending",pending); super.onSaveInstanceState(outState) }
+    private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
+    private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
+        "android:mock_location",android.os.Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED
+    private fun tutorial() = sheet(t("Primeiros passos","Getting started")) { d ->
+        label(t("1   Em Sobre o telefone, toque 7 vezes em Número da versão.","1   In About phone, tap Build number 7 times."))
+        button(t("Sobre o telefone","About phone")) { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
+        label(t("2   Em Opções do desenvolvedor, abra Selecionar app de localização simulada e escolha GeoShift.","2   In Developer options, select GeoShift as the mock location app."))
+        button(t("Opções do desenvolvedor","Developer options")) { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+        label(t("3   Ligue a localização, escolha um ponto e ative o GPS. Alguns apps rejeitam simulações. Para mudar o IP, importe um servidor na aba VPN.","3   Turn location on, pick a point and start GPS. Some apps reject mock positions. Import a VPN profile to change IP."))
+        button(t("Usar o mapa","Explore map"),true) { prefs.edit().putBoolean("intro",true).apply(); d.dismiss() }
+    }
+    private fun fine() = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+    private fun activate() {
+        if(!mock()) { tutorial(); return }
+        if(!getSystemService(LocationManager::class.java).isLocationEnabled) { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return }
+        if(!fine()) {
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION),7)
+            return
+        }
+        runCatching {
+            startForegroundService(Intent(this,Simulation::class.java).putExtra("point",point.coords))
+            db.write("history",listOf(point)+db.read("history"))
+        }.onFailure { say(it.javaClass.simpleName) }
+    }
+    override fun onRequestPermissionsResult(code:Int,names:Array<out String>,results:IntArray) {
+        super.onRequestPermissionsResult(code,names,results)
+        if(code==7) { if(fine()) activate() else say(t("Permita localização precisa nos ajustes.","Allow precise location in settings.")) }
+    }
+    private fun search() = sheet(t("Buscar local","Search")) { d ->
+        val field = input(t("Rua e cidade ou -22.97, -43.18","Street and city or -22.97, -43.18"))
+        val results = box()
+        var seq=0
+        fun choose(p:Point) {
+            select(p); db.write("history",listOf(p)+db.read("history")); d.dismiss()
+        }
+        fun query() {
+            val q=field.text.toString().trim()
+            val n=++seq
+            results.removeAllViews()
+            Point.parse(q)?.let { choose(it); return }
+            if(q.length<2) return
+            results.label(t("Buscando…","Looking up…"))
+            handler.postDelayed({
+                if(n==seq && d.isShowing) db.worker.execute {
+                    val local = cities().filter { normalize(it.label).contains(normalize(q)) }.take(12)
+                    val matches = runCatching { db.find(q,null,if(en)"en" else "pt-BR") }.getOrDefault(emptyList())
+                    handler.post {
+                        if(n==seq && d.isShowing) {
+                            results.removeAllViews()
+                            if(matches.isEmpty()) results.label(t("Sem resultados online. Confira a rede ou use coordenadas.","No online results. Check network or use coordinates."))
+                            matches.forEach { p -> results.button(p.label.ifBlank { p.coords }) { choose(p) } }
+                            if(local.isNotEmpty()) results.label("Brasil • offline",19)
+                            local.forEach { p -> results.button(p.label) { choose(p) } }
+                        }
+                    }
+                }
+            },400)
+        }
+        field.setOnEditorActionListener { _,_,_ -> query(); true }
+        button(t("Pesquisar","Search"),true) { query() }
+        addView(results)
+        for((title,list) in listOf(t("Recentes","Recent") to db.read("history"),t("Favoritos","Favorites") to db.read("fav"),"Rio de Janeiro" to rio)) {
+            if(list.isNotEmpty()) label(title,19)
+            list.forEach { p -> button(p.label.ifBlank { p.coords }) { choose(p) } }
+        }
+    }
+    private fun normalize(s:String) = java.text.Normalizer.normalize(s.lowercase(),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"),"")
+    private val catalog by lazy {
+        assets.list("br").orEmpty().map { file ->
+            val data=assets.open("br/$file").bufferedReader().use { it.readText() }.trim().split("|")
+            Point(data[0].toDouble(),data[1].toDouble(),data[2])
+        }.sortedBy { it.label }
+    }
+    private fun cities() = catalog
+    private fun favorites() = sheet(t("Favoritos","Favorites")) { d ->
+        val saved=db.read("fav")
+        fun edit(p:Point) {
+            sheet(t("Nome do local","Place name")) { form ->
+                val name=input(t("Nome","Name"),p.label)
+                button(t("Salvar","Save"),true) {
+                    db.write("fav",listOf(p.copy(label=name.text.toString().take(240)))+saved)
+                    form.dismiss(); d.dismiss(); favorites()
+                }
+            }
+        }
+        button(t("★   Salvar ponto atual","★   Save selected point"),true) { edit(point) }
+        row().apply {
+            button(t("Importar","Import")) { pick(11,"*/*"); d.dismiss() }
+            button(t("Exportar","Export")) { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE,"GeoShift.json"),12) }
+        }
+        saved.forEach { p ->
+            label(p.label.ifEmpty { p.coords },19)
+            row().apply {
+                button(t("Mapa","Map")) { select(p); d.dismiss() }
+                button("GPS") { select(p); d.dismiss(); activate() }
+                button(t("Editar","Edit")) { edit(p) }
+                button(t("Excluir","Delete")) { db.write("fav",saved-p); d.dismiss(); favorites() }
+            }
+        }
+    }
+    private fun controls() = sheet(t("Movimento","Motion")) { d ->
+        label(t("Ative o GPS na origem e selecione o destino no mapa. O percurso segue em linha direta.","Start GPS at the origin, then pick a destination. Travel follows a direct path."))
+        val speed=input("m/s",Simulation.speed.toString())
+        val accuracy=input(t("Precisão • m","Accuracy • m"),Simulation.precision.toString())
+        button(t("Aplicar parâmetros","Apply settings")) {
+            Simulation.speed=speed.text.toString().toFloatOrNull()?.takeIf { it in 0.1f..350f } ?: return@button say("0.1 – 350 m/s")
+            Simulation.precision=accuracy.text.toString().toFloatOrNull()?.takeIf { it in 1f..10000f } ?: return@button say("1 – 10000 m")
+            say("OK")
+        }
+        button(t("Ir até o ponto selecionado","Travel to selected point"),true) {
+            if(Simulation.current==null) say(t("Ative o GPS primeiro","Start GPS first"))
+            else { Simulation.destination=point; Simulation.paused=false; d.dismiss() }
+        }
+        button(t("Pausar / continuar","Pause / resume")) { Simulation.paused=!Simulation.paused; say(if(Simulation.paused)"Ⅱ" else "▶") }
+        label(t("Mover 10 metros","Move 10 meters"),19)
+        row().apply {
+            listOf("↑","→","↓","←").forEachIndexed { i,s -> button(s) {
+                Simulation.current?.let { select(it.move(i*90.0,10.0)); activate() } ?: say(t("GPS inativo","GPS off"))
+            } }
+        }
+    }
+    private fun settings() = sheet(t("Ajustes","Settings")) { d ->
+        fun toggle(key:String) { prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply(); d.dismiss(); recreate() }
+        row().apply {
+            button(if(light)t("Tema escuro","Dark") else t("Tema claro","Light")) { toggle("light") }
+            button(if(en)"Português" else "English") { toggle("en") }
+        }
+        button(t("Guia inicial","Setup guide")) { tutorial() }
+        button(t("Permissões e bateria","Permissions and battery")) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
+        if(Build.VERSION.SDK_INT>=33) button(t("Permitir notificações","Allow notifications")) { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8) }
+        label(t("Diagnóstico","Diagnostics"),19)
+        val last=if(fine()) runCatching { getSystemService(LocationManager::class.java).getLastKnownLocation("gps") }.getOrNull() else null
+        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.0\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
+        label(t("Privacidade","Privacy"),19)
+        label(t("O mapa consulta o OpenStreetMap. Buscas e pontos são enviados ao geocodificador do Android. O teste de IP consulta ipify. Perfis VPN ficam criptografados aqui.","Map tiles use OpenStreetMap. Queries and pins go to Android Geocoder. IP checks use ipify. VPN profiles are encrypted locally."))
+        button(t("Limpar histórico","Clear history")) { db.write("history",emptyList()); say("OK") }
+        button(t("Restaurar preferências","Reset preferences")) {
+            prefs.edit().remove("light").remove("en").remove("intro").remove("selected").apply()
+            Simulation.precision=5f; Simulation.speed=1.5f; d.dismiss(); recreate()
+        }
+    }
+    private fun vpnTask(action:()->String) {
+        if(Vault.busy) return
+        Vault.busy=true
+        Vault.worker.execute {
+            Vault.message=try { action() } catch(e:Exception) { t("Falha","Failed")+" • "+e.javaClass.simpleName }
+            Vault.busy=false
+            handler.post { if(!isDestroyed) { say(Vault.message); if(vpnDialog?.isShowing==true) { vpnDialog?.dismiss(); vpn() } } }
+        }
+    }
+    private fun connect(name:String) = vpnTask {
+        Vault.switch(applicationContext,name)
+        if(name.isBlank()) t("Desligada","Disconnected") else t("Túnel ativo • verifique o IP","Tunnel up • check IP")
+    }
+    private fun vpn() {
+        vpnDialog=sheet("WireGuard") { d ->
+            vpnText=label("VPN",19)
+            label(t("O IP depende do servidor e das rotas do perfil. Um túnel ativo não confirma resposta do servidor. Use um arquivo .conf de confiança. O provedor pode cobrar.","IP depends on server and routes. An active tunnel does not confirm a server response. Import a trusted .conf file. Provider fees may apply."))
+            button(t("Importar arquivo .conf","Import .conf"),true) { pick(10,"*/*") }
+            if(Vault.active.isNotBlank()) button(t("Desconectar","Disconnect")) { connect("") }
+            row().apply {
+                button(t("IP público","Public IP")) { vpnTask {
+                    val conn=URL("https://api64.ipify.org").openConnection()
+                    conn.connectTimeout=7000; conn.readTimeout=7000
+                    "IP • "+conn.getInputStream().bufferedReader().use { it.readLine().take(64) }
+                } }
+                button(t("Tráfego","Traffic")) { vpnTask { Vault.stats() } }
+            }
+            for(name in Vault.names(this@Main)) {
+                label(name,19)
+                row().apply {
+                    if(Vault.active.isEmpty()) button(t("Conectar","Connect")) {
+                        pending=name
+                        val prompt=VpnService.prepare(this@Main)
+                        if(prompt==null) connect(name) else startActivityForResult(prompt,13)
+                    }
+                    if(Vault.active!=name) button(t("Excluir","Delete")) {
+                        AlertDialog.Builder(this@Main).setTitle(name).setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(t("Excluir","Delete")) { _,_ ->
+                                if(!Vault.busy && Vault.active!=name) { Vault.delete(this@Main,name); d.dismiss(); vpn() }
+                            }.show()
+                    }
+                }
+            }
+        }
+    }
+    private fun pick(code:Int,type:String) {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type),code)
+    }
+    private fun bytes(uri:Uri,limit:Int):ByteArray = contentResolver.openInputStream(uri)!!.use { stream ->
+        val out=java.io.ByteArrayOutputStream()
+        val buffer=ByteArray(4096)
+        while(true) {
+            val n=stream.read(buffer)
+            if(n<0) break
+            require(out.size()+n <= limit)
+            out.write(buffer,0,n)
+        }
+        out.toByteArray()
+    }
+    override fun onActivityResult(code:Int,result:Int,data:Intent?) {
+        super.onActivityResult(code,result,data)
+        if(result!=RESULT_OK) { if(code==13) say(t("VPN não autorizada","VPN permission denied")); return }
+        if(code==13) { if(pending.isNotEmpty()) connect(pending); return }
+        val uri=data?.data ?: return
+        when(code) {
+            10 -> sheet(t("Cadastrar servidor","Add server")) { d ->
+                val name=input(t("Nome e região","Name and region"))
+                button(t("Salvar perfil","Save profile"),true) {
+                    val key=name.text.toString().trim().take(80)
+                    if(key.isNotEmpty()) {
+                        d.dismiss()
+                        vpnTask { Vault.save(applicationContext,key,bytes(uri,262144)); t("Perfil salvo","Profile saved") }
+                    }
+                }
+            }
+            11,12 -> db.worker.execute {
+                val ok=runCatching {
+                    if(code==11) db.write("fav",db.decode(String(bytes(uri,8388608)))+db.read("fav"))
+                    else contentResolver.openOutputStream(uri,"wt")!!.use { it.write(prefs.getString("fav","[]")!!.toByteArray()) }
+                }.isSuccess
+                handler.post { if(!isDestroyed) say(if(ok)"OK" else t("Falha no arquivo","File error")) }
+            }
+        }
+    }
+}
