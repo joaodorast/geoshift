@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'site/**'
-    tags: ['v1.0.1']
+    tags: ['v1.0.2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,15 +22,15 @@ jobs:
           gradle-version: '8.11.1'
       - run: gradle clean test assembleDebug assembleRelease lint --continue --stacktrace
       - run: |
-          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.1.apk
-          sha256sum GeoShift-v1.0.1.apk > SHA256SUMS
+          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.2.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.2.apk
+          sha256sum GeoShift-v1.0.2.apk > SHA256SUMS
           git archive -o GeoShift-Source-Code.zip HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: GeoShift
           path: |
-            GeoShift-v1.0.1.apk
+            GeoShift-v1.0.2.apk
             SHA256SUMS
             GeoShift-Source-Code.zip
       - uses: actions/upload-artifact@v4
@@ -39,7 +39,7 @@ jobs:
           name: diagnostico
           path: app/build/reports/
   publish:
-    if: github.ref == 'refs/tags/v1.0.1'
+    if: github.ref == 'refs/tags/v1.0.2'
     needs: build
     permissions:
       contents: write
@@ -51,4 +51,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create v1.0.1 --verify-tag --title "GeoShift v1.0.1" --notes "Android 10+. Busca offline independente da rede, favoritos paginados e diagnóstico de GPS. Assinatura de desenvolvimento diferente da v1.0.0. Exporte os favoritos e guarde os perfis antes de desinstalar a versão anterior. Para VPN, importe seu próprio perfil WireGuard." GeoShift-v1.0.1.apk SHA256SUMS GeoShift-Source-Code.zip
+        run: gh release create v1.0.2 --verify-tag --title "GeoShift v1.0.2" --notes "Android 10+. Seleção automática com GPS ativo e aviso de atualização no aplicativo. Assinatura de desenvolvimento diferente das anteriores. Exporte os favoritos e guarde os perfis antes de desinstalar a versão anterior. Para VPN, importe seu próprio perfil WireGuard." GeoShift-v1.0.2.apk SHA256SUMS GeoShift-Source-Code.zip
