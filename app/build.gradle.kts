@@ -29,3 +29,28 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
 }
+
+val catalogDir = layout.buildDirectory.dir("generated/locations")
+val sourceCities = layout.projectDirectory.dir("src/main/assets/br")
+val packCities by tasks.registering {
+    inputs.dir(sourceCities)
+    outputs.dir(catalogDir)
+    doLast {
+        val rows = sourceCities.asFile.listFiles().orEmpty().filter { it.extension == "txt" }
+            .sortedBy { it.name }
+        check(rows.size == 5571)
+        val out = catalogDir.get().file("br.txt").asFile
+        out.parentFile.mkdirs()
+        out.bufferedWriter().use { writer ->
+            rows.forEach { city ->
+                val row = city.readText().trim()
+                val fields = row.split('|')
+                check(fields.size == 3 && fields[0].toDouble() in -90.0..90.0 &&
+                    fields[1].toDouble() in -180.0..180.0 && fields[2].isNotBlank())
+                writer.appendLine(row)
+            }
+        }
+    }
+}
+android.sourceSets.getByName("main").assets.setSrcDirs(listOf(catalogDir))
+tasks.named("preBuild").configure { dependsOn(packCities) }
