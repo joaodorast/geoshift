@@ -254,7 +254,9 @@ class Main : Activity() {
             results.label(t("Buscando…","Looking up…"))
             handler.postDelayed({
                 if(n==seq && d.isShowing) db.worker.execute {
-                    val local = cities().filter { normalize(it.label).contains(normalize(q)) }.take(12)
+                    val term=normalize(q)
+                    val local = cities().asSequence().filter { it.first.contains(term) }
+                        .sortedBy { it.first.indexOf(term) }.take(12).map { it.second }.toList()
                     handler.post {
                         if(n==seq && d.isShowing && local.isNotEmpty()) {
                             results.label("Brasil • offline",19)
@@ -284,10 +286,13 @@ class Main : Activity() {
     }
     private fun normalize(s:String) = java.text.Normalizer.normalize(s.lowercase(),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"),"")
     private val catalog by lazy {
-        assets.list("br").orEmpty().map { file ->
-            val data=assets.open("br/$file").bufferedReader().use { it.readText() }.trim().split("|")
-            Point(data[0].toDouble(),data[1].toDouble(),data[2])
-        }.sortedBy { it.label }
+        assets.open("br.txt").bufferedReader().useLines { lines ->
+            lines.map { row ->
+                val data=row.split("|")
+                val p=Point(data[0].toDouble(),data[1].toDouble(),data[2])
+                normalize(p.label) to p
+            }.sortedBy { it.first }.toList()
+        }
     }
     private fun cities() = catalog
     private fun favorites(): Dialog = sheet(t("Favoritos","Favorites")) { d ->
