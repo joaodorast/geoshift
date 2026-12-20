@@ -31,7 +31,7 @@ class Simulation : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(channel,"GPS virtual",NotificationManager.IMPORTANCE_LOW))
             val stop = PendingIntent.getService(this,1,Intent(this,Simulation::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
-            startForeground(42,Notification.Builder(this,channel).setSmallIcon(R.drawable.logo)
+            startForeground(42,Notification.Builder(this,channel).setSmallIcon(R.drawable.mono)
                 .setContentTitle("GeoShift • GPS virtual").setContentText("Localização simulada")
                 .setContentIntent(PendingIntent.getActivity(this,0,Intent(this,Main::class.java),PendingIntent.FLAG_IMMUTABLE))
                 .addAction(android.R.drawable.ic_delete,"Parar / Stop",stop).setOngoing(true).build())
