@@ -1,0 +1,46 @@
+# GeoShift 1.0.0
+
+Aplicativo nativo para Android 10 ou posterior. Oferece localização simulada pelas APIs de teste do Android e um túnel WireGuard opcional e independente. Sem cadastro, anúncios ou cobrança pelo GPS.
+
+## Instalação
+
+1. Baixe [GeoShift-v1.0.0.apk](https://github.com/joaodorast/geoshift/releases/tag/v1.0.0) e SHA256SUMS da mesma publicação. Confira o hash com `Get-FileHash .\GeoShift-v1.0.0.apk` no PowerShell.
+2. Abra o APK no telefone. Se solicitado, permita a instalação por essa fonte e revogue a permissão depois. A versão usa chave de desenvolvimento gerada no ambiente de compilação. Artefatos de execuções diferentes podem ter assinaturas diferentes. Exporte seus favoritos e mantenha os perfis originais protegidos antes de desinstalar uma versão incompatível.
+3. Para habilitar o GPS virtual, abra Ajustes → Guia inicial. Em Sobre o telefone, toque sete vezes no número da versão ou da compilação. Na Samsung, procure Informações do software. Volte a Sistema → Opções do desenvolvedor → Selecionar app de localização simulada e escolha GeoShift. Os nomes variam conforme o fabricante.
+4. Ligue a localização do Android. Conceda localização precisa durante o uso ao ativar. Em Android 13 ou superior, habilite notificações em Ajustes para ver o botão Parar na cortina. Não é preciso root.
+
+## Mapa e GPS
+
+Toque no mapa ou arraste e aguarde o marcador central. Use dois dedos para zoom. Na busca, informe rua, número, município e país ou duas coordenadas em graus decimais com ponto, como `-22.9711, -43.1822`. Pressione Pesquisar. A projeção do mapa termina perto de 85° de latitude. Coordenadas até os polos podem ser informadas manualmente. Endereços são aproximações e podem faltar.
+
+A busca online usa o geocodificador do sistema. O índice offline oferece 600 municípios, incluindo todo o estado do Rio de Janeiro e as capitais brasileiras. Os pontos representam referências municipais, sem precisão de rua. Fonte [Municípios Brasileiros](https://github.com/kelvins/municipios-brasileiros) sob licença MIT em LICENSE-municipios.txt. Os atalhos de bairros são aproximados. Mapas © [colaboradores do OpenStreetMap](https://www.openstreetmap.org/copyright). O cache de mapas não garante cobertura offline.
+
+Toque em Ativar GPS virtual. Para mudar um GPS ativo, selecione outro ponto e toque em Mover GPS. O ponto escolhido pode ser diferente da posição enviada. Em Mais, defina velocidade em m/s e precisão em metros, aplique e inicie um trajeto direto até a seleção. Pausar mantém a posição. As setas movem 10 m. Não há cálculo de vias ou trânsito. Em Locais, salve, renomeie, remova e exporte favoritos. Importar combina listas pela coordenada. O histórico mantém as últimas 30 escolhas de busca ou pedidos de ativação.
+
+Parar GPS encerra o serviço e remove os provedores de teste criados pelo app. A nova posição real pode demorar a chegar. Se a localização ficar desatualizada, confirme que o serviço parou, desmarque o simulador, desligue e religue a localização e aguarde sinal em área aberta. Alguns apps usam outros provedores, o IP ou rejeitam posições de teste. O GeoShift não oculta a simulação.
+
+## VPN
+
+Importe um arquivo WireGuard .conf fornecido por um administrador de confiança. Use um nome único que identifique a região, por exemplo Lisboa • trabalho. A região é informada por você. Selecione Conectar e aceite a janela de VPN do Android. Desconecte antes de trocar de perfil. O GPS pode estar ligado ou desligado.
+
+A VPN precisa de servidor real, que pode ter custo. A rota AllowedIPs determina qual tráfego passa pelo túnel. Um túnel ativo não prova que houve resposta do servidor nem que todo o tráfego está protegido. Verifique Tráfego e compare IP público antes e depois. Se não houver resposta, confira a internet, o endpoint, as rotas IPv4 e IPv6, o DNS, as chaves e o servidor. O Android pode substituir outra VPN ativa. Nenhum servidor ou segredo acompanha o APK.
+
+## Privacidade e diagnóstico
+
+As preferências e os locais permanecem no armazenamento privado do app. Os perfis são cifrados com AES-GCM e chave do Android Keystore. O arquivo original e o JSON de favoritos exportado continuam sob sua responsabilidade. A desinstalação remove os dados internos. Para limpar recentes, entre em Ajustes. Restaurar preferências preserva favoritos e perfis.
+
+O provedor de geocodificação do aparelho pode receber buscas e coordenadas selecionadas. O OpenStreetMap recebe pedidos de imagens da área visível e o IP. O teste manual de IP acessa api64.ipify.org. O operador VPN processa o tráfego roteado. Não há servidor próprio de telemetria. Evite buscas de endereços sensíveis se não quiser enviá-los ao geocodificador.
+
+Em Ajustes, confira autorização de simulação, último GPS e ponto enviado. Se o fabricante interromper o serviço, verifique a permissão de bateria do GeoShift em Informações do app. Em Motorola, Samsung e Xiaomi as opções podem ter nomes diferentes. Inicie o serviço com o app aberto. Não há reinício automático após encerramento forçado ou reinicialização.
+
+## Desenvolvimento
+
+Use JDK 17, Gradle 8.11.1 instalado no PATH, SDK 35 e Build Tools 35.0.0 com ANDROID_HOME configurado. Na raiz do projeto execute:
+
+```sh
+gradle clean test assembleDebug assembleRelease lint
+```
+
+O APK fica em app/build/outputs/apk/release/app-release.apk. O projeto usa Kotlin, Android Views, LocationManager, osmdroid, Geocoder do Android, SharedPreferences e o backend Go do WireGuard. A interface fica em Main, o serviço em Simulation, os perfis em Vault, os locais em Places e a geometria em Point, em app/src/main/java/br/geoshift. Os registros em assets/br usam código IBGE no nome e latitude|longitude|nome no conteúdo.
+
+Os testes unitários ficam em app/src/test. A automação Android compila main e publica a etiqueta v1.0.0 após verificar a assinatura. Para o teste de interface use Actions → Teste em dispositivo → Run workflow. O script tests/device.py usa ADB em emulador descartável, muda permissões de teste e salva capturas. Consulte os [resultados das execuções](https://github.com/joaodorast/geoshift/actions) para identificar os testes efetivamente concluídos.
