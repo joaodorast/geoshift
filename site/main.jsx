@@ -36,7 +36,7 @@ function App(){
    const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")
    if(id!==checkId.current)return
    status(digest===hash?"Arquivo idêntico ao APK publicado.":"O SHA-256 não confere. Não instale esse arquivo.")
-  }catch{status("Não foi possível verificar o arquivo neste navegador.")}
+  }catch{if(id===checkId.current)status("Não foi possível verificar o arquivo neste navegador.")}
  }
  return <MotionConfig reducedMotion="user">
  <div className="cover"><motion.div aria-hidden="true" className="coast" initial={reduce?false:{scale:1.04}} animate={{scale:1}} transition={{duration:1.4,ease:"easeOut"}}/><header><a className="brand" href="/"><svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true"><path fill="#50E39C" d="M17 39Q1 24 1 16a16 16 0 1 1 32 0Q33 24 17 39"/><path fill="#081b17" d="M7 26l7-13 13-7-7 13z"/><path fill="white" d="M14 13l13-7-7 13z"/></svg>GeoShift</a><nav><a href="#app">O app</a><a href="#instalar">Como instalar</a><a href={repo}>GitHub ↗</a></nav></header>
@@ -54,6 +54,14 @@ function App(){
  <section id="conferir"><img className="shield" loading="lazy" src="/escudo.webp" width="640" height="640" alt=""/><div className="verify"><div className="tag">02 / INTEGRIDADE</div><h2>Confira o arquivo</h2><p>Compare o APK com a versão publicada. A verificação acontece no seu navegador, sem enviar o arquivo.</p>
  <code>{hash}</code><button onClick={async()=>{try{await navigator.clipboard.writeText(hash);set("Copiado ✓")}catch{set("Selecione o código acima")}}}>{message}</button>
  <label>Selecionar APK<input type="file" accept=".apk" onChange={verify}/></label><p role="status">{fileStatus}</p></div></section>
+ <section className="faq"><div className="tag">03 / DÚVIDAS</div><h2>Antes de começar</h2>
+ {[
+ ["O que acontece ao parar o GPS?", "O GeoShift remove os provedores de teste. O aparelho pode levar alguns instantes para receber uma nova posição real."],
+ ["Funciona em todos os aplicativos?", "Depende do aplicativo. Alguns rejeitam posições simuladas ou usam outras fontes. No Android 15, um leitor externo recebeu a posição e compartilhou as coordenadas localmente. O WhatsApp não foi testado."],
+ ["Quais dados saem do aparelho?", "O mapa solicita imagens ao OpenStreetMap. Buscas e pontos podem passar pelo geocodificador do Android. A consulta manual de IP usa o ipify. O verificador desta página lê o APK localmente."],
+ ["Como atualizo sem perder os favoritos?", "As versões usam certificados de desenvolvimento que podem mudar. Exporte os favoritos e guarde os arquivos WireGuard originais antes de desinstalar uma versão antiga. Importe os dados após instalar a nova versão."]
+ ].map(([question,answer])=><details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
+ </section>
  <footer>GeoShift © 2026 <a href={repo+"/releases/tag/v1.0.0"}>Versão e testes ↗</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></footer></MotionConfig>
 }
 createRoot(document.getElementById("root")).render(<App/>)
