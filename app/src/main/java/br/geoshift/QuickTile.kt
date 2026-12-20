@@ -29,7 +29,10 @@ class QuickTile : TileService() {
             val launch=Intent(this,Main::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             if(Build.VERSION.SDK_INT>=34) startActivityAndCollapse(
                 PendingIntent.getActivity(this,7,launch,PendingIntent.FLAG_IMMUTABLE))
-            else startActivityAndCollapse(launch)
+            else openLegacy(launch)
         }
     }
+    // A sobrecarga com PendingIntent só existe a partir da API 34.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun openLegacy(launch: Intent) = startActivityAndCollapse(launch)
 }
