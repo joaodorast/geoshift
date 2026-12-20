@@ -45,6 +45,7 @@ class Main : Activity() {
     private var vpnDialog: Dialog? = null
     private var vpnText: TextView? = null
     private var serial = 0
+    private var movedByUser = false
     private fun dp(i:Int) = (resources.displayMetrics.density*i).toInt()
     private fun box() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
     private fun LinearLayout.row() = LinearLayout(this@Main).also { addView(it,-1,-2) }
@@ -55,7 +56,7 @@ class Main : Activity() {
         this@label.addView(this,-1,-2)
     }
     private fun LinearLayout.button(s:String,primary:Boolean=false, action:()->Unit) = Button(this@Main).apply {
-        text = s; isAllCaps = false; textSize = 14f; minWidth = 0; minimumWidth = 0
+        text = s; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0
         setTextColor(if(primary) Color.BLACK else ink)
         background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33888888),
             GradientDrawable().apply { setColor(if(primary) mint else panel); cornerRadius = dp(16).toFloat() },null)
@@ -75,7 +76,7 @@ class Main : Activity() {
         val content = box().apply {
             setPadding(dp(15),dp(16),dp(15),dp(20))
             button(t("‹   Voltar","‹   Back")) { d.dismiss() }
-            label(title,25)
+            label(title,25).setTextColor(accent)
             build(d)
         }
         d.setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(content); isFillViewport=true })
@@ -110,6 +111,10 @@ class Main : Activity() {
         map = MapView(this).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
+            setOnTouchListener { _, event ->
+                if(event.actionMasked==MotionEvent.ACTION_MOVE) movedByUser=true
+                false
+            }
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(15.0)
             controller.setCenter(GeoPoint(point.lat,point.lon))
@@ -120,14 +125,16 @@ class Main : Activity() {
             addMapListener(object:MapListener {
                 override fun onZoom(e:ZoomEvent) = false
                 override fun onScroll(e:ScrollEvent):Boolean {
-                    handler.removeCallbacks(center)
-                    handler.postDelayed(center,550)
+                    if(movedByUser) {
+                        handler.removeCallbacks(center)
+                        handler.postDelayed(center,550)
+                    }
                     return false
                 }
             })
         }
         frame.addView(map,-1,-1)
-        pin = ImageView(this).apply { setImageResource(R.drawable.logo); translationY = -dp(14).toFloat() }
+        pin = ImageView(this).apply { setImageResource(R.drawable.pin); translationY = -dp(17).toFloat() }
         frame.addView(pin,FrameLayout.LayoutParams(dp(43),dp(43),Gravity.CENTER))
         frame.addView(TextView(this).apply {
             text=" © OpenStreetMap contributors "; setBackgroundColor(0xddffffff.toInt()); setTextColor(Color.BLACK)
@@ -136,6 +143,7 @@ class Main : Activity() {
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
         val lower = box()
         status = lower.label("").apply { setTextColor(accent); textSize=13f }
+        lower.label(t("LOCALIZAÇÃO SELECIONADA","SELECTED LOCATION"),11).apply { letterSpacing=.12f; setTextColor(accent) }
         address = lower.label("",19).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
         coords = lower.label("").apply { typeface=Typeface.MONOSPACE }
         val links = lower.row()
@@ -169,9 +177,10 @@ class Main : Activity() {
         coords.text = String.format(Locale.US,"%.6f   /   %.6f",point.lat,point.lon)
     }
     private fun select(p:Point,pan:Boolean=true) {
+        if(pan) { movedByUser=false; handler.removeCallbacks(center) }
         point=p; render(); db.write("selected",listOf(p))
         if(pan) map.controller.setCenter(GeoPoint(p.lat.coerceIn(-85.0511,85.0511),p.lon))
-        pin.animate().cancel(); pin.translationY = -dp(28).toFloat(); pin.animate().translationY(-dp(14).toFloat()).setDuration(270).start()
+        pin.animate().cancel(); pin.translationY = -dp(28).toFloat(); pin.animate().translationY(-dp(17).toFloat()).setDuration(270).start()
         val id=++serial
         if(p.label.isEmpty()) db.worker.execute {
             val result = runCatching { db.find("",p,if(en)"en" else "pt-BR").firstOrNull() }.getOrNull()
@@ -197,6 +206,14 @@ class Main : Activity() {
     private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
         "android:mock_location",android.os.Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED
     private fun tutorial() = sheet(t("Primeiros passos","Getting started")) { d ->
+        val brand=ImageView(this@Main).apply {
+            setImageResource(R.drawable.logo)
+            alpha=0f
+            scaleX=.82f; scaleY=.82f
+            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(390).start()
+        }
+        addView(brand,-1,dp(86))
+        label("GeoShift",23).apply { gravity=Gravity.CENTER; setTextColor(accent) }
         label(t("1   Em Sobre o telefone, toque 7 vezes em Número da versão.","1   In About phone, tap Build number 7 times."))
         button(t("Sobre o telefone","About phone")) { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
         label(t("2   Em Opções do desenvolvedor, abra Selecionar app de localização simulada e escolha GeoShift.","2   In Developer options, select GeoShift as the mock location app."))
