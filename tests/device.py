@@ -28,7 +28,7 @@ def node(text):
             shell("input","tap",str((a+c)//2),str((b+d)//2))
             continue
         for item in ET.fromstring(xml).iter("node"):
-            if text.casefold() in item.get("text", "").casefold() and (text != "VPN" or item.get("clickable")=="true"):
+            if text.casefold() in item.get("text", "").casefold() and (text!="mock=false" or item.get("text","").startswith("gps ")) and (text != "VPN" or item.get("clickable")=="true"):
                 print("OK", text, flush=True)
                 return item
     raise AssertionError(text)
@@ -56,14 +56,14 @@ try:
     tap("Endereço, bairro")
     capture("03-busca")
     tap("Copacabana")
-    tap("Locais")
+    tap("Favoritos")
     tap("Salvar ponto")
     tap("Salvar")
     node("Editar")
     capture("04-favoritos")
     shell("am", "force-stop", pkg)
     launch()
-    tap("Locais")
+    tap("Favoritos")
     node("Editar")
     tap("Voltar")
     tap("Endereço, bairro")
@@ -86,6 +86,7 @@ try:
 
     reader()
     node("gps -22.971100,-43.182200 mock=true")
+    node("fused -22.971100,-43.182200 mock=true")
     capture("07-leitor")
     tap("Compartilhar localmente")
     node("geo:-22.971100,-43.182200")
@@ -95,10 +96,11 @@ try:
     launch()
     tap("Endereço, bairro")
     tap("Duque de Caxias")
-    tap("Mover GPS")
+    node("GPS muda automaticamente")
     time.sleep(2)
     reader()
     node("gps -22.785800,-43.311700 mock=true")
+    node("fused -22.785800,-43.311700 mock=true")
     capture("09-mudanca")
     shell("input", "keyevent", "SLEEP")
     time.sleep(5)
@@ -141,4 +143,3 @@ try:
 finally:
     capture("final")
     (folder/"crash.txt").write_text(shell("logcat", "-d", "-b", "crash"))
-
