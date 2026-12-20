@@ -158,6 +158,7 @@ class Main : Activity() {
         if(!prefs.getBoolean("intro",false)) tutorial()
     }
     private val center = Runnable {
+        if(map.width==0 || map.height==0) return@Runnable
         if(kotlin.math.abs(point.lat)>85.0511 && kotlin.math.abs(map.mapCenter.latitude)>85.0) return@Runnable
         val p = map.mapCenter
         if(kotlin.math.abs(p.latitude-point.lat)>0.00003 || kotlin.math.abs(p.longitude-point.lon)>0.00003)
@@ -237,6 +238,12 @@ class Main : Activity() {
             handler.postDelayed({
                 if(n==seq && d.isShowing) db.worker.execute {
                     val local = cities().filter { normalize(it.label).contains(normalize(q)) }.take(12)
+                    handler.post {
+                        if(n==seq && d.isShowing && local.isNotEmpty()) {
+                            results.label("Brasil • offline",19)
+                            local.forEach { p -> results.button(p.label) { choose(p) } }
+                        }
+                    }
                     val matches = runCatching { db.find(q,null,if(en)"en" else "pt-BR") }.getOrDefault(emptyList())
                     handler.post {
                         if(n==seq && d.isShowing) {
@@ -266,7 +273,7 @@ class Main : Activity() {
         }.sortedBy { it.label }
     }
     private fun cities() = catalog
-    private fun favorites() = sheet(t("Favoritos","Favorites")) { d ->
+    private fun favorites(): Dialog = sheet(t("Favoritos","Favorites")) { d ->
         val saved=db.read("fav")
         fun edit(p:Point) {
             sheet(t("Nome do local","Place name")) { form ->
