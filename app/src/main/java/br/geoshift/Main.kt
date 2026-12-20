@@ -193,7 +193,14 @@ class Main : Activity() {
         override fun run() {
             val live = Simulation.current
             val v = Vault.active.ifEmpty { t("desligada","off") }
-            val newStatus = "GPS  " + (if(live==null) t("inativo","off") else t("ativo","on")) + "     •     VPN  " + v
+            val gpsState = when {
+                live == null && Simulation.error.isNotEmpty() -> t("erro • veja Ajustes","error • see Settings")
+                live == null -> t("inativo","off")
+                Simulation.destination == null -> t("ativo","on")
+                Simulation.paused -> t("pausado","paused")
+                else -> t("em movimento","moving")
+            }
+            val newStatus = "GPS  $gpsState     •     VPN  $v"
             if(status.text!=newStatus) status.text=newStatus
             val startLabel = if(live==null) t("Ativar GPS virtual","Start virtual GPS") else t("Mover GPS","Move GPS")
             if(start.text!=startLabel) start.text=startLabel
@@ -384,8 +391,11 @@ class Main : Activity() {
             if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)
                 getSystemService(LocationManager::class.java).getLastKnownLocation("gps") else null
         } catch (_: SecurityException) { null }
-        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.0\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
+        label("Android ${Build.VERSION.RELEASE}  •  GeoShift 1.0.1\nMock: ${mock()}  •  GPS: ${Simulation.error}\n"+t("Seleção","Selection")+"  ${point.coords}\n"+t("Enviado","Sent")+"  ${Simulation.current?.coords ?: "—"}\n"+t("Último GPS","Last GPS")+"  "+(last?.let { "${it.latitude}, ${it.longitude} • mock=${it.isFromMockProvider}" } ?: "—"))
         if(last!=null) {
+            val age=((SystemClock.elapsedRealtimeNanos()-last.elapsedRealtimeNanos)/1_000_000_000L).coerceAtLeast(0)
+            val source=if(last.isFromMockProvider) t("Simulado","Mock") else t("Provedor do aparelho","Device provider")
+            label("$source   •   ${age} s   •   ±${last.accuracy} m").setTextColor(accent)
             val difference=FloatArray(1)
             android.location.Location.distanceBetween(point.lat,point.lon,last.latitude,last.longitude,difference)
             label(t("Distância entre seleção e último GPS","Selection to last GPS distance")+" • %.1f m".format(difference[0]))
