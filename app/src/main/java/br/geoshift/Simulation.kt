@@ -86,6 +86,10 @@ class Simulation : Service() {
         Toast.makeText(this,"GPS • $error",Toast.LENGTH_LONG).show()
         stopSelf()
     }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (getSharedPreferences("places",0).getBoolean("stopOnRemove",false)) stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         owned.forEach { runCatching { manager.removeTestProvider(it) }.onFailure { error = it.javaClass.simpleName } }
