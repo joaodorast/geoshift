@@ -28,11 +28,11 @@ class StorageTest {
     }
 
     @Test fun catalog() {
-        val files=app.assets.list("br")!!
-        assertTrue(files.size >= 600)
+        val files=app.assets.open("br.txt").bufferedReader().use { it.readLines() }
+        assertEquals(5571,files.size)
         var rj=0
         for(file in files) {
-            val fields=app.assets.open("br/$file").bufferedReader().use { it.readText().trim().split("|") }
+            val fields=file.split("|")
             Point(fields[0].toDouble(),fields[1].toDouble(),fields[2])
             if(fields[2].endsWith(" · RJ")) rj++
         }
