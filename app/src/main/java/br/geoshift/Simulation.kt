@@ -39,7 +39,9 @@ class Simulation : Service() {
             if (owned.isEmpty()) {
                 for (name in listOf("gps","network")) {
                     if (name == "network" && name !in manager.allProviders) continue
-                    manager.addTestProvider(name,false,false,false,false,true,true,true,1,1)
+                    manager.addTestProvider(name,false,false,false,false,true,true,true,
+                        android.location.provider.ProviderProperties.POWER_USAGE_LOW,
+                        android.location.provider.ProviderProperties.ACCURACY_FINE)
                     owned.add(name)
                     manager.setTestProviderEnabled(name,true)
                 }
