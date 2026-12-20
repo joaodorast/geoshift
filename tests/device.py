@@ -28,7 +28,7 @@ def node(text):
             shell("input","tap",str((a+c)//2),str((b+d)//2))
             continue
         for item in ET.fromstring(xml).iter("node"):
-            if text.casefold() in item.get("text", "").casefold():
+            if text.casefold() in item.get("text", "").casefold() and (text != "VPN" or item.get("clickable")=="true"):
                 print("OK", text, flush=True)
                 return item
     raise AssertionError(text)
