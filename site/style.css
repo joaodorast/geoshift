@@ -19,7 +19,7 @@ button,label{cursor:pointer;font:700 15px Manrope,Arial;position:relative;displa
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}
 details{border-top:1px solid #ffffff26}summary{padding:21px 3px;cursor:pointer;font-size:clamp(17px,2vw,22px);font-weight:650}summary::marker{color:var(--green)}details[open] summary{color:var(--green)}details p{margin-top:0;margin-bottom:26px}
 @media(max-width:1000px){.position{display:none}article{width:100%}}
-.coast{background-position:center}.trail{position:absolute;width:100%;height:100%;filter:drop-shadow(0 0 6px #12ff8e);pointer-events:none}.trail path{animation:flow 6s linear infinite}
+.coast{background-position:center}.trail{position:absolute;width:100%;height:100%;pointer-events:none}.trail path{filter:drop-shadow(0 0 6px #12ff8e);animation:flow 6s linear infinite}
 @keyframes flow{from{stroke-dashoffset:.12}to{stroke-dashoffset:-.88}}
 .model{position:relative;width:100%;aspect-ratio:1;background:radial-gradient(closest-side,#0b56365c,transparent)}
 .model canvas,.model .shield{position:absolute;inset:0;width:100%;height:100%;margin:0;display:block}
