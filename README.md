@@ -2,7 +2,7 @@
 
 [Baixar para Android](https://geoshift-android.vercel.app/) · [Código da página React](site/main.jsx) · [Publicações](https://github.com/joaodorast/geoshift/releases)
 
-O app abre diretamente no mapa. Ele oferece configuração guiada ao ativar o GPS e atualizações dentro do app. A 1.0.3 inaugura a chave fixa. Quem tem a 1.0.2 ou anterior deve exportar os favoritos e guardar os perfis VPN antes de remover a instalação antiga. As próximas versões oficiais devem usar a mesma chave e um versionCode superior.
+O app abre diretamente no mapa e funciona sem o site. Busque municípios brasileiros offline, insira coordenadas ou selecione um ponto no mapa. A busca por rua e número e o carregamento de novos mapas podem precisar de internet. O site é opcional. Ele oferece configuração guiada ao ativar o GPS e atualizações dentro do app. A 1.0.3 inaugura a chave fixa. Quem tem a 1.0.2 ou anterior deve exportar os favoritos e guardar os perfis VPN antes de remover a instalação antiga. As próximas versões oficiais devem usar a mesma chave e um versionCode superior.
 
 Aplicativo nativo para Android 10 ou posterior. Oferece localização simulada pelas APIs de teste do Android e um túnel WireGuard opcional e independente. Sem cadastro, anúncios ou cobrança pelo GPS.
 
