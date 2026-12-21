@@ -9,3 +9,6 @@ local.properties
 *.conf
 *.pem
 .env*
+*.p12
+*.pfx
+*.dpapi
