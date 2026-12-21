@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'site/**'
-    tags: ['v1.0.3']
+    tags: ['v1.0.4']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,15 +39,15 @@ jobs:
           "$signer" verify --print-certs "$RUNNER_TEMP/official.apk" | grep -Fi 'e9cfcd521a41278707089d7cc3d39f3b1ae84b84d9761f37d90dc6cf0a66789a'
           cp "$RUNNER_TEMP/official.apk" "$apk"
       - run: |
-          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.3.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.3.apk
-          sha256sum GeoShift-v1.0.3.apk > SHA256SUMS
+          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.4.apk
+          sha256sum GeoShift-v1.0.4.apk > SHA256SUMS
           git archive -o GeoShift-Source-Code.zip HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: GeoShift
           path: |
-            GeoShift-v1.0.3.apk
+            GeoShift-v1.0.4.apk
             SHA256SUMS
             GeoShift-Source-Code.zip
       - uses: actions/upload-artifact@v4
@@ -68,4 +68,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create v1.0.3 --verify-tag --title "GeoShift v1.0.3" --notes "Android 10+. Atualizações pelo app com confirmação do Android. Assinatura fixa a partir desta versão. Ao migrar de versões antigas, exporte favoritos e preserve os perfis VPN antes de desinstalar." GeoShift-v1.0.3.apk SHA256SUMS GeoShift-Source-Code.zip
+        run: gh release create v1.0.4 --verify-tag --title "GeoShift v1.0.4" --notes "Android 10+. Na versão 1.0.3, abra o GeoShift com internet e toque no aviso de atualização. Confirme a instalação no Android. Agora é possível copiar coordenadas com um toque e consultar as novidades em Ajustes. Para versões até 1.0.2, faça backup dos favoritos e perfis VPN antes de reinstalar." GeoShift-v1.0.4.apk SHA256SUMS GeoShift-Source-Code.zip
