@@ -37,3 +37,14 @@ details[open] p{animation:slide .28s ease-out}.badge i{animation:beacon 2.6s inf
 @keyframes beacon{50%{box-shadow:0 0 0 9px #50e39c06,0 0 14px #50e39c}}
 @keyframes hoverShield{50%{transform:translateY(-9px)}}
 }
+.picker{display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:start}.lookup,.destination{min-width:0}
+.picker input{position:static;width:100%;height:auto;opacity:1;cursor:text;color:white;accent-color:var(--green)}
+.lookup input[type=search]{display:block;padding:17px 15px;font:inherit;background:var(--panel);border:1px solid #50e39c70;border-radius:14px;font-size:16px}
+.lookup label{display:flex;align-items:center;gap:13px;font:500 15px Manrope,Arial;background:none;color:white;border:0;border-bottom:1px solid #ffffff1c;border-radius:0;padding:10px 0;margin:0}
+.lookup input[type=checkbox]{width:19px;height:19px;cursor:pointer;margin:0;flex:none}
+.lookup button{margin-top:20px}.lookup button:disabled{opacity:.45;cursor:default}.matches button{display:block;text-align:left;width:100%;padding:13px 6px;border:none;border-bottom:1px solid #ffffff30;border-radius:0;margin:0}
+.matches button:hover{background:var(--panel)}.destination{padding:clamp(23px,3.6vw,52px);background:linear-gradient(135deg,#1b302a,#0e221d);border:1px solid #50e39c38;border-radius:30px;position:relative;overflow:hidden}.destination h3{font-size:clamp(25px,2.3vw,38px);line-height:1.23;margin:14px 0;overflow-wrap:anywhere;letter-spacing:-.04em}
+.destination code{margin:12px 0;font-size:16px}.destination .cta{font-size:17px;margin:22px 0 12px;padding:16px 20px}.destination p,.lookup p,.source{font-size:15px}.source{margin:28px 0 0}.source a{color:var(--green)}.locator{display:grid;place-items:center;width:94px;height:94px;border-radius:50%;font:42px monospace;color:var(--green);background:repeating-radial-gradient(#50e39c19 0 1px,transparent 2px 10px);margin-bottom:20px}
+.destination canvas{margin-top:14px;border-radius:12px;max-width:100%}.destination button{font-size:14px;padding:12px}.destination .tag{font-size:12px}
+@media(max-width:820px){.picker{grid-template-columns:1fr;gap:26px}.locator{float:right;width:44px;height:44px;font-size:28px}.lookup label{padding:12px 0}.destination{border-radius:21px}nav a[href="#instalar"]{display:none}}
+@media(prefers-reduced-motion:no-preference){.locator{animation:beacon 3s infinite}}
