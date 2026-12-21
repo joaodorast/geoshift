@@ -101,11 +101,21 @@ class Main : Activity() {
             }.show()
     }
     private var checking=false
+    private var manualRequested=false
+    private var retryDelay=900000L
+    private val pollUpdates=object:Runnable {
+        override fun run() {
+            checkRelease()
+            handler.postDelayed(this,60000L)
+        }
+    }
     private var checkedAt=0L
     private fun checkRelease(manual:Boolean=false) {
-        if(checking || downloading) return
+        if(downloading) { if(manual) say(updateBanner.text.toString()); return }
+        if(manual) manualRequested=true
+        if(checking) return
         val now=SystemClock.elapsedRealtime()
-        if(!manual && checkedAt!=0L && now-checkedAt<900000L) return
+        if(!manual && checkedAt!=0L && now-checkedAt<retryDelay) return
         checking=true
         checkedAt=now
         if(manual) say(t("Verificando versão…","Checking for updates…"))
@@ -114,17 +124,20 @@ class Main : Activity() {
             val version=release?.version
             handler.post {
                 checking=false
+                val feedback=manualRequested
+                manualRequested=false
+                retryDelay=if(version==null) 60000L else 900000L
                 if(!isDestroyed && !isFinishing) {
                     if(version==null) {
-                        if(manual) say(t("Sem resposta do GitHub. Tente mais tarde.","GitHub unavailable. Try later."))
+                        if(feedback) say(t("Sem resposta do GitHub. Tente mais tarde.","GitHub unavailable. Try later."))
                     } else if(Updates.newer(version,installed)) {
                         available=release
                         updateBanner.text=t("Atualização disponível • baixar v$version","Update available • get v$version")
                         updateBanner.visibility=View.VISIBLE
-                        if(manual) offerUpdate()
+                        if(feedback) offerUpdate()
                     } else {
                         updateBanner.visibility=View.GONE
-                        if(manual) say(t("Você já tem a versão mais recente: $installed","Already up to date: $installed"))
+                        if(feedback) say(t("Você já tem a versão mais recente: $installed","Already up to date: $installed"))
                     }
                 }
             }
@@ -238,7 +251,14 @@ class Main : Activity() {
         status = lower.label("").apply { setTextColor(accent); textSize=13f }
         hint = lower.label("",14)
         address = lower.label("",19).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
-        coords = lower.label("").apply { typeface=Typeface.MONOSPACE }
+        coords = lower.label("").apply {
+            typeface=Typeface.MONOSPACE
+            setOnClickListener {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("GeoShift",point.coords))
+                if(Build.VERSION.SDK_INT<33) say(t("Coordenadas copiadas","Coordinates copied"))
+            }
+        }
         val actions = lower.row()
         start = actions.button(t("Ativar GPS virtual","Start virtual GPS"),true) { activate() }
         stop = actions.button(t("Parar GPS e voltar ao local real","Stop GPS and restore location"),true) {
@@ -262,6 +282,11 @@ class Main : Activity() {
         setContentView(root)
         insets(window)
         render()
+        val info=packageManager.getPackageInfo(packageName,0)
+        if(info.lastUpdateTime>info.firstInstallTime && prefs.getString("seenBuild","")!=installed) {
+            prefs.edit().putString("seenBuild",installed).apply()
+            say(t("GeoShift atualizado para v$installed","GeoShift updated to v$installed"))
+        }
         if(state==null) handlePoint(intent)
         else resumeGps=state.getBoolean("resumeGps")
     }
@@ -325,7 +350,7 @@ class Main : Activity() {
         super.onResume()
         map.onResume()
         refresh.run()
-        checkRelease()
+        pollUpdates.run()
         if(pendingApk!=null && packageManager.canRequestPackageInstalls()) installVerified()
         if(resumeGps) {
             resumeGps=false
@@ -351,7 +376,7 @@ class Main : Activity() {
                 activate()
             }.show()
     }
-    override fun onPause() { handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
+    override fun onPause() { handler.removeCallbacks(pollUpdates); handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
     override fun onDestroy() { updater.shutdownNow(); db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
     override fun onSaveInstanceState(outState:Bundle) { outState.putBoolean("resumeGps",resumeGps); outState.putString("pending",pending); super.onSaveInstanceState(outState) }
     private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
@@ -520,8 +545,13 @@ class Main : Activity() {
     }
     private fun settings() = sheet(t("Ajustes","Settings")) { d ->
         label(t("Versão instalada • $installed","Installed version • $installed"),19)
-        button(t("Verificar atualização","Check for updates")) { checkRelease(true) }
-        label(t("Ao abrir, o app consulta a versão pública no GitHub sem enviar sua localização.","At launch the app checks GitHub for updates without sending your location."))
+        button(t("Verificar atualização","Check for updates")) { d.dismiss(); checkRelease(true) }
+        label(t("Com o app aberto, o GeoShift verifica atualizações a cada 15 minutos. Se a conexão falhar, tenta novamente em um minuto.","While open, GeoShift checks every 15 minutes and retries after a minute if offline."))
+        button(t("Novidades desta versão","What's new")) {
+            AlertDialog.Builder(this@Main).setTitle("GeoShift v$installed")
+                .setMessage(t("Toque nas coordenadas do mapa para copiá-las. O app agora repete a consulta de atualização após falhas de rede e confirma quando a nova versão foi instalada.","Tap coordinates to copy them. Update checks retry after network errors and the app confirms a successful upgrade."))
+                .setPositiveButton("OK",null).show()
+        }
         fun toggle(key:String) { prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply(); d.dismiss(); recreate() }
         row().apply {
             button(if(light)t("Tema escuro","Dark") else t("Tema claro","Light")) { toggle("light") }
