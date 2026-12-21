@@ -1,3 +1,4 @@
+import Places from "./Places.jsx"
 import React from "react"
 import {createRoot} from "react-dom/client"
 const repo="https://github.com/joaodorast/geoshift"
@@ -67,18 +68,19 @@ function App(){
   }catch{if(id===checkId.current)status("Não foi possível verificar o arquivo neste navegador.")}
  }
  return <MotionConfig reducedMotion="user">
- <div className="cover"><motion.div aria-hidden="true" className="coast" initial={reduce?false:{scale:1.04}} animate={{scale:1}} transition={{duration:1.4,ease:"easeOut"}}>{!reduce&&<Coast/>}</motion.div><header><a className="brand" href="/"><svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true"><path fill="#50E39C" d="M17 39Q1 24 1 16a16 16 0 1 1 32 0Q33 24 17 39"/><path fill="#081b17" d="M7 26l7-13 13-7-7 13z"/><path fill="white" d="M14 13l13-7-7 13z"/></svg>GeoShift</a><nav><a href="#app">O app</a><a href="#instalar">Como instalar</a><a href={repo}>GitHub ↗</a></nav></header>
+ <div className="cover"><motion.div aria-hidden="true" className="coast" initial={reduce?false:{scale:1.04}} animate={{scale:1}} transition={{duration:1.4,ease:"easeOut"}}>{!reduce&&<Coast/>}</motion.div><header><a className="brand" href="/"><svg width="34" height="40" viewBox="0 0 34 40" aria-hidden="true"><path fill="#50E39C" d="M17 39Q1 24 1 16a16 16 0 1 1 32 0Q33 24 17 39"/><path fill="#081b17" d="M7 26l7-13 13-7-7 13z"/><path fill="white" d="M14 13l13-7-7 13z"/></svg>GeoShift</a><nav><a href="#app">O app</a><a href="#locais">Escolher local</a><a href="#instalar">Como instalar</a><a href={repo}>GitHub ↗</a></nav></header>
  <main><motion.article initial={reduce?false:{y:16}} animate={{y:0}} transition={{duration:.55}}><div className="badge"><i/> ANDROID 10+　/　V1.0.2</div>
  <h1>Seu GPS,<br/><em>onde quiser.</em></h1>
  <p>Escolha um endereço ou toque no mapa para simular sua localização em apps compatíveis. Sem root, anúncios ou cadastro.</p>
  <a className="cta" href={apk}><svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6"/></svg>Baixar APK <small>14,37 MB</small></a>
- <div className="meta">Direto do GitHub · Assinatura de desenvolvimento</div>
+ <div className="meta">Direto do GitHub · Assinatura do GeoShift</div>
  <a className="check" href="#conferir">Verificar integridade do APK ↓</a></motion.article>
  <div className="position"><span>◎</span> Copacabana, RJ <small>22°58′ S　43°11′ W</small></div></main></div>
  <Gallery/>
+ <Places/>
  <section id="instalar"><div className="tag">01 / PRIMEIROS PASSOS</div><h2>Como instalar</h2>
- <p className="upgrade"><strong>Já usa o GeoShift?</strong> Exporte os favoritos e guarde os perfis WireGuard antes de desinstalar. A versão 1.0.2 usa outra assinatura de desenvolvimento.</p>
- <div className="steps">{[["Abra o APK","Baixe no Android e permita a instalação por essa fonte apenas se confiar nela. Revogue a permissão depois."],["Ative o modo desenvolvedor","Em Sobre o telefone, toque sete vezes no número da versão ou da compilação."],["Escolha o GeoShift","Nas opções do desenvolvedor, selecione o GeoShift como app de localização simulada. Abra o mapa e toque em Ativar GPS virtual."]].map(([title,body],i)=><motion.div key={title} initial={reduce?false:{y:24}} whileInView={{y:0}} viewport={{once:true}} transition={{duration:.48,delay:i*.1}}><b>0{i+1}</b><h3>{title}</h3><p>{body}</p></motion.div>)}</div>
+ <p className="upgrade"><strong>Já usava o app antes da versão 1.0.3?</strong> Exporte seus favoritos e guarde os perfis VPN antes de desinstalar a versão antiga. A partir da 1.0.3, use Ajustes → Verificar atualização.</p>
+ <div className="steps">{[["Abra o APK","Baixe no Android e permita a instalação por essa fonte apenas se confiar nela. Revogue a permissão depois."],["Escolha um lugar","Abra o mapa, busque uma cidade ou use o botão Abrir no GeoShift aqui no site. A busca e os favoritos funcionam sem configurar o GPS."],["Ative o GPS virtual","Toque em Ativar GPS virtual. Na primeira vez, use Abrir configurações, selecione o GeoShift como app de localização simulada e volte. Se o menu estiver desativado, o app explica como habilitá-lo."]].map(([title,body],i)=><motion.div key={title} initial={reduce?false:{y:24}} whileInView={{y:0}} viewport={{once:true}} transition={{duration:.48,delay:i*.1}}><b>0{i+1}</b><h3>{title}</h3><p>{body}</p></motion.div>)}</div>
  <p>Alguns apps rejeitam localizações simuladas. Para mudar o IP, importe seu próprio perfil WireGuard. A VPN é opcional.</p></section>
  <section id="conferir"><Shield result={fileStatus.startsWith("Arquivo idêntico")?"ok":fileStatus.includes("Não instale")?"bad":""}/><div className="verify"><div className="tag">02 / INTEGRIDADE</div><h2>Confira o arquivo</h2><p>Compare o APK com a versão publicada. A verificação acontece no seu navegador, sem enviar o arquivo.</p>
  <code>{hash}</code><button onClick={async()=>{try{await navigator.clipboard.writeText(hash);set("Copiado ✓")}catch{set("Selecione o código acima")}}}>{message}</button>
@@ -89,7 +91,7 @@ function App(){
  ["O que acontece ao parar o GPS?", "O GeoShift remove os provedores de teste. O aparelho pode levar alguns instantes para receber uma nova posição real."],
  ["Funciona em todos os aplicativos?", "Depende do aplicativo. Alguns rejeitam posições simuladas ou usam outras fontes. No Android 15, um leitor externo recebeu a posição e compartilhou as coordenadas localmente. O WhatsApp não foi testado."],
  ["Quais dados saem do aparelho?", "A consulta de atualização acessa o GitHub sem enviar coordenadas. O mapa solicita imagens ao OpenStreetMap. Buscas e pontos podem passar pelo geocodificador do Android. A consulta manual de IP usa o ipify. O verificador desta página lê o APK localmente."],
- ["Como atualizo sem perder os favoritos?", "As versões usam certificados de desenvolvimento que podem mudar. Exporte os favoritos e guarde os arquivos WireGuard originais antes de desinstalar uma versão antiga. Importe os dados após instalar a nova versão."]
+ ["Como atualizo sem perder os favoritos?", "Na versão 1.0.3 ou mais recente, toque no aviso de atualização. O GeoShift baixa e verifica o APK. Se o Android pedir, permita a instalação por essa fonte e confirme. Não é preciso remover a versão com a mesma assinatura."]
  ].map(([question,answer])=><details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
  </section>
  <footer>GeoShift © 2026 <a href={repo+"/releases/tag/v1.0.2"}>Ver publicação ↗</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></footer></MotionConfig>
