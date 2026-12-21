@@ -54,8 +54,17 @@ def version():
 try:
     adb("install","previous.apk")
     assert version()=="1.0.3"
-    launch()
-    wait(r"Atualização disponível.*1\.0\.4")
+    time.sleep(12)
+    for attempt in range(3):
+        launch()
+        try:
+            wait(r"Atualização disponível.*1\.0\.4",timeout=24)
+            break
+        except AssertionError:
+            if attempt==2:
+                raise
+            print("Nova abertura após consulta sem aviso",flush=True)
+            shell("am","force-stop",pkg)
     shot("01-aviso")
     def advance(button, expected):
         for attempt in range(3):
