@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'site/**'
-    tags: ['v1.0.2']
+    tags: ['v1.0.3']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,16 +21,33 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - run: gradle clean test assembleDebug assembleRelease lint --continue --stacktrace
+      - name: Assinar com a chave de distribuição
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          STORE: ${{ secrets.GEOSHIFT_SIGNING_P12 }}
+          PASS: ${{ secrets.GEOSHIFT_SIGNING_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$STORE" && test -n "$PASS"
+          umask 077
+          key="$RUNNER_TEMP/geoshift.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          apk="app/build/outputs/apk/release/app-release.apk"
+          "$signer" sign --ks "$key" --ks-pass env:PASS --ks-key-alias geoshift --out "$RUNNER_TEMP/official.apk" "$apk"
+          "$signer" verify --print-certs "$RUNNER_TEMP/official.apk" | grep -Fi 'e9cfcd521a41278707089d7cc3d39f3b1ae84b84d9761f37d90dc6cf0a66789a'
+          cp "$RUNNER_TEMP/official.apk" "$apk"
       - run: |
-          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.2.apk
-          sha256sum GeoShift-v1.0.2.apk > SHA256SUMS
+          cp app/build/outputs/apk/release/app-release.apk GeoShift-v1.0.3.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs GeoShift-v1.0.3.apk
+          sha256sum GeoShift-v1.0.3.apk > SHA256SUMS
           git archive -o GeoShift-Source-Code.zip HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: GeoShift
           path: |
-            GeoShift-v1.0.2.apk
+            GeoShift-v1.0.3.apk
             SHA256SUMS
             GeoShift-Source-Code.zip
       - uses: actions/upload-artifact@v4
@@ -39,7 +56,7 @@ jobs:
           name: diagnostico
           path: app/build/reports/
   publish:
-    if: github.ref == 'refs/tags/v1.0.2'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     permissions:
       contents: write
@@ -51,4 +68,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create v1.0.2 --verify-tag --title "GeoShift v1.0.2" --notes "Android 10+. Seleção automática com GPS ativo e aviso de atualização no aplicativo. Assinatura de desenvolvimento diferente das anteriores. Exporte os favoritos e guarde os perfis antes de desinstalar a versão anterior. Para VPN, importe seu próprio perfil WireGuard." GeoShift-v1.0.2.apk SHA256SUMS GeoShift-Source-Code.zip
+        run: gh release create v1.0.3 --verify-tag --title "GeoShift v1.0.3" --notes "Android 10+. Atualizações pelo app com confirmação do Android. Assinatura fixa a partir desta versão. Ao migrar de versões antigas, exporte favoritos e preserve os perfis VPN antes de desinstalar." GeoShift-v1.0.3.apk SHA256SUMS GeoShift-Source-Code.zip
