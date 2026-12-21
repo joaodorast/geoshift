@@ -1,4 +1,4 @@
-# GeoShift 1.0.3
+# GeoShift 1.0.4
 
 [Baixar para Android](https://geoshift-android.vercel.app/) · [Código da página React](site/main.jsx) · [Publicações](https://github.com/joaodorast/geoshift/releases)
 
@@ -8,7 +8,9 @@ Aplicativo nativo para Android 10 ou posterior. Oferece localização simulada p
 
 ## Instalação
 
-1. Baixe [GeoShift-v1.0.3.apk](https://github.com/joaodorast/geoshift/releases/tag/v1.0.3) e SHA256SUMS da mesma publicação. Confira o hash com `Get-FileHash .\GeoShift-v1.0.3.apk` no PowerShell.
+Já tem a 1.0.3? Abra o GeoShift com internet e toque em **Atualização disponível**. Confirme em **Atualizar**, mantenha o app aberto e autorize o instalador do Android. Se for a primeira vez, permita instalações dessa fonte e volte ao GeoShift. Não desinstale a 1.0.3. Se o aviso não aparecer, use **Ajustes → Verificar atualização**.
+
+1. Baixe [GeoShift-v1.0.4.apk](https://github.com/joaodorast/geoshift/releases/tag/v1.0.4) e SHA256SUMS da mesma publicação. Confira o hash com `Get-FileHash .\GeoShift-v1.0.4.apk` no PowerShell.
 2. Abra o APK no telefone. Se solicitado, permita a instalação por essa fonte e revogue a permissão depois. A versão oficial tem assinatura de distribuição. Compilações locais e de testes têm outra chave.
 3. Escolha um ponto e toque em Ativar GPS virtual → Abrir configurações. Se o menu de desenvolvedor ainda não estiver ativo, faça o seguinte procedimento uma vez. Em Sobre o telefone, toque sete vezes no número da versão ou da compilação. Na Samsung, procure Informações do software. Volte a Sistema → Opções do desenvolvedor → Selecionar app de localização simulada e escolha GeoShift. Os nomes variam conforme o fabricante.
 4. Ligue a localização do Android. Conceda localização precisa durante o uso ao ativar. Em Android 13 ou superior, habilite notificações em Ajustes para ver o botão Parar na cortina. Não é preciso root.
@@ -31,7 +33,7 @@ Parar GPS encerra o serviço e remove os provedores de teste criados pelo app. A
 
 ## Atualizações
 
-A versão instalada aparece no cabeçalho e nos Ajustes. Ao abrir o app, ele consulta a última Release estável do GitHub, com um intervalo de 15 minutos na mesma tela. Se houver APK mais recente, toque no aviso para baixar o arquivo no app. Ele compara tamanho, SHA-256, nome do pacote, versão e certificado antes de entregar ao instalador do Android. Permita instalações dessa fonte se solicitado e confirme. Mantenha a tela do GeoShift aberta durante o download. Para repetir a consulta, entre em Ajustes → Verificar atualização. A consulta transmite seu IP ao GitHub, sem enviar suas coordenadas. O Android ainda pede confirmação para instalar.
+A versão instalada aparece no cabeçalho e nos Ajustes. Ao abrir o app, ele consulta a última Release estável do GitHub, e repete a consulta a cada 15 minutos enquanto a tela está ativa. Após falha de conexão, tenta novamente em cerca de um minuto. Toque nas coordenadas para copiá-las e abra Ajustes → Novidades desta versão para consultar as mudanças. Se houver APK mais recente, toque no aviso para baixar o arquivo no app. Ele compara tamanho, SHA-256, nome do pacote, versão e certificado antes de entregar ao instalador do Android. Permita instalações dessa fonte se solicitado e confirme. Mantenha a tela do GeoShift aberta durante o download. Para repetir a consulta, entre em Ajustes → Verificar atualização. A consulta transmite seu IP ao GitHub, sem enviar suas coordenadas. O Android ainda pede confirmação para instalar.
 
 ## VPN
 
@@ -57,7 +59,7 @@ gradle clean test assembleDebug assembleRelease lint
 
 O APK fica em app/build/outputs/apk/release/app-release.apk. O projeto usa Kotlin, Android Views, LocationManager, osmdroid, Geocoder do Android, SharedPreferences e o backend Go do WireGuard. A interface fica em Main, o serviço em Simulation, os perfis em Vault, os locais em Places e a geometria em Point, em app/src/main/java/br/geoshift. Os registros em assets/br usam código IBGE no nome e latitude|longitude|nome no conteúdo. A tarefa packCities valida as linhas e as reúne em br.txt para o APK. O módulo probe é um leitor de localização independente para testes. Apenas o APK de app é publicado.
 
-Os testes unitários ficam em app/src/test. Os testes de armazenamento em app/src/androidTest verificam o catálogo, favoritos e perfis WireGuard válidos e inválidos. O teste gera material criptográfico descartável no emulador. A automação Android compila main e publica a etiqueta v1.0.3 após verificar a assinatura. Para o teste de interface use Actions → Teste em dispositivo → Run workflow. O script tests/device.py usa ADB em emulador descartável, muda permissões de teste e salva capturas. Para reproduzir a leitura externa, use um emulador Android 15 descartável, ADB e Python 3. Execute `gradle assembleDebug assembleDebugAndroidTest`, `gradle :app:connectedDebugAndroidTest` e `python tests/device.py`. O leitor usa pacote e processo separados e recebe atualizações do LocationManager. Ele envia uma URI geo por ACTION_SEND para um receptor de teste local. Não há envio para contatos. A restauração é medida em relação ao GPS do emulador, sem localização simulada pelo GeoShift.
+Os testes unitários ficam em app/src/test. Os testes de armazenamento em app/src/androidTest verificam o catálogo, favoritos e perfis WireGuard válidos e inválidos. O teste gera material criptográfico descartável no emulador. A automação Android compila main e publica a etiqueta v1.0.4 após verificar a assinatura. Para o teste de interface use Actions → Teste em dispositivo → Run workflow. O script tests/device.py usa ADB em emulador descartável, muda permissões de teste e salva capturas. Para reproduzir a leitura externa, use um emulador Android 15 descartável, ADB e Python 3. Execute `gradle assembleDebug assembleDebugAndroidTest`, `gradle :app:connectedDebugAndroidTest` e `python tests/device.py`. O leitor usa pacote e processo separados e recebe atualizações do LocationManager. Ele envia uma URI geo por ACTION_SEND para um receptor de teste local. Não há envio para contatos. A restauração é medida em relação ao GPS do emulador, sem localização simulada pelo GeoShift.
 
 Consulte os [resultados das execuções](https://github.com/joaodorast/geoshift/actions) para identificar os testes efetivamente concluídos.
 
