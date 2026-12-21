@@ -10,7 +10,7 @@ const base='https://github.com/joaodorast/geoshift'
 assert.ok(script.includes('const repo="'+base+'"'))
 const bundle=fs.readFileSync('dist/app.js','utf8')
 assert.ok(bundle.includes(hash) && bundle.includes(apkPath))
-for(const file of ['scene.js','index.html','style.css','manrope.woff2','mapa.webp','busca.webp','vpn.webp','rio.webp','escudo.webp','icon.svg']){
+for(const file of ['locais.js','scene.js','index.html','style.css','manrope.woff2','mapa.webp','busca.webp','vpn.webp','rio.webp','escudo.webp','icon.svg']){
  assert.ok(fs.statSync('dist/'+file).size>0,file)
 }
 async function run(){
