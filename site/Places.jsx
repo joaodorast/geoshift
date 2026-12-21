@@ -58,7 +58,7 @@ export default function Places(){
  <div className="destination"><div className="locator" aria-hidden="true">◎</div><div className="tag">PONTO ESCOLHIDO</div>
  <h3 aria-live="polite">{name}</h3><code>{x}, {y}</code>
  <a className="cta" href={app}>Abrir no GeoShift ↗</a>
- <p>No Android, confirme o ponto no GeoShift 1.0.3 ou mais recente. O site sozinho não muda o GPS.</p>
+ <p>Este atalho é opcional. Você também pode escolher o ponto direto no app. Se usar o atalho, confirme o local no GeoShift 1.0.3 ou mais recente.</p>
  <button onClick={()=>toggle(!showQR)} aria-expanded={showQR}>{showQR?"Fechar QR":"Mostrar QR"}</button>
  <button onClick={async()=>{try{await navigator.clipboard.writeText(link);copy(true)}catch{toggle(true)}}}>{copied?"Link copiado ✓":"Copiar link"}</button>
  {showQR&&<div><canvas ref={qr} aria-label="Código QR do ponto"/><p>Escaneie no celular para abrir este ponto no site.</p></div>}
