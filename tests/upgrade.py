@@ -32,7 +32,7 @@ def wait(pattern, tap=False, timeout=55):
         (out/"screen.xml").write_text(xml)
         nodes=list(ET.fromstring(xml).iter("node"))
         texts=[n.get("text","") for n in nodes if n.get("text")]
-        if any("isn't responding" in t for t in texts):
+        if any(t.startswith(("Quickstep isn","System UI isn")) for t in texts):
             for n in nodes:
                 if n.get("text")=="Wait":
                     press(n)
@@ -57,17 +57,25 @@ try:
     launch()
     wait(r"Atualização disponível.*1\.0\.4")
     shot("01-aviso")
-    for text in ("Favoritos","Salvar ponto","^Salvar$"):
-        wait(text,True)
-    wait("Editar")
-    wait("Voltar",True)
-    wait("Atualização disponível",True)
-    wait("Atualizar para 1.0.4")
+    def advance(button, expected):
+        for attempt in range(3):
+            wait(button,True)
+            try:
+                wait(expected,timeout=14)
+                return
+            except AssertionError:
+                if attempt==2:
+                    raise
+    advance("^Favoritos$","Salvar ponto")
+    advance("Salvar ponto","^Salvar$")
+    advance("^Salvar$","Editar")
+    advance("Voltar","Atualização disponível")
+    advance("Atualização disponível","Atualizar para 1.0.4")
     shot("02-confirmacao")
     wait("^Atualizar$",True)
     wait("Permitir atualização",timeout=130)
     shot("03-permissao")
-    wait("Abrir configurações",True)
+    advance("Abrir configurações","Allow from this source|Permitir desta fonte")
     switch=wait("Allow from this source|Permitir desta fonte")
     shot("04-android")
     press(switch)
@@ -92,4 +100,3 @@ try:
 finally:
     shot("final")
     (out/"crash.txt").write_text(shell("logcat","-d","-b","crash"))
-
