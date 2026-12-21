@@ -99,11 +99,14 @@ try:
             break
     assert version()=="1.0.4"
     print("OK versão instalada",version(),flush=True)
-    launch()
+    time.sleep(3)
+    try:
+        wait("^OPEN$|^ABRIR$",True,timeout=14)
+    except AssertionError:
+        launch()
     wait(r"v1\.0\.4")
     shot("06-atualizado")
-    wait("Favoritos",True)
-    wait("Editar")
+    advance("^Favoritos$","Editar")
     shot("07-favoritos")
     assert "FATAL EXCEPTION" not in shell("logcat","-d","-b","crash", "-s","AndroidRuntime:E")
 finally:
