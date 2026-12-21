@@ -47,26 +47,81 @@ class Main : Activity() {
     private val installed by lazy { packageManager.getPackageInfo(packageName,0).versionName.orEmpty() }
     private val updater=java.util.concurrent.Executors.newSingleThreadExecutor()
     private lateinit var updateBanner:Button
+    private var available:Updates.Release?=null
+    private var downloading=false
+    private var pendingApk:java.io.File?=null
+    private var resumeGps=false
+    private var setup:Dialog?=null
+    private fun installVerified() {
+        val file=pendingApk ?: return
+        if(!packageManager.canRequestPackageInstalls()){
+            AlertDialog.Builder(this).setTitle(t("Permitir atualização","Allow update"))
+                .setMessage(t("Na próxima tela, permita instalações do GeoShift e volte para confirmar a atualização.","Allow installs from GeoShift, then return to confirm."))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(t("Abrir configurações","Open settings")) { _,_ ->
+                    open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        pendingApk=null
+        val uri=androidx.core.content.FileProvider.getUriForFile(this,"$packageName.updates",file)
+        open(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+    private fun offerUpdate() {
+        if(downloading) return
+        if(pendingApk!=null) { installVerified(); return }
+        val release=available ?: return
+        AlertDialog.Builder(this).setTitle(t("Atualizar para ","Update to ")+release.version)
+            .setMessage(t("O GeoShift vai baixar e verificar o APK. O Android pedirá confirmação. Mantenha esta tela aberta.","GeoShift will download and verify the APK. Confirm in Android. Keep this screen open."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Atualizar","Update")) { _,_ ->
+                downloading=true
+                updateBanner.isEnabled=false
+                updateBanner.text=t("Baixando…","Downloading…")
+                updater.execute {
+                    val result=runCatching { Updates.download(applicationContext,release) { n ->
+                        handler.post { if(!isDestroyed) updateBanner.text=t("Baixando","Downloading")+" $n%" }
+                    } }
+                    handler.post {
+                        if(!isDestroyed && !isFinishing) {
+                            downloading=false
+                            updateBanner.isEnabled=true
+                            pendingApk=result.getOrNull()
+                            if(pendingApk!=null){
+                                updateBanner.text=t("Instalar atualização","Install update")
+                                if(hasWindowFocus()) installVerified()
+                            } else {
+                                updateBanner.text=t("Tentar atualizar novamente","Retry update")
+                                say(t("Não foi possível baixar ou verificar. Nada foi instalado.","Download or verification failed. Nothing was installed."))
+                            }
+                        }
+                    }
+                }
+            }.show()
+    }
     private var checking=false
     private var checkedAt=0L
     private fun checkRelease(manual:Boolean=false) {
-        if(checking) return
+        if(checking || downloading) return
         val now=SystemClock.elapsedRealtime()
         if(!manual && checkedAt!=0L && now-checkedAt<900000L) return
         checking=true
         checkedAt=now
         if(manual) say(t("Verificando versão…","Checking for updates…"))
         updater.execute {
-            val version=runCatching { Updates.latest() }.getOrNull()
+            val release=runCatching { Updates.latest() }.getOrNull()
+            val version=release?.version
             handler.post {
                 checking=false
                 if(!isDestroyed && !isFinishing) {
                     if(version==null) {
                         if(manual) say(t("Sem resposta do GitHub. Tente mais tarde.","GitHub unavailable. Try later."))
                     } else if(Updates.newer(version,installed)) {
+                        available=release
                         updateBanner.text=t("Atualização disponível • baixar v$version","Update available • get v$version")
                         updateBanner.visibility=View.VISIBLE
-                        if(manual) open(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.releases)))
+                        if(manual) offerUpdate()
                     } else {
                         updateBanner.visibility=View.GONE
                         if(manual) say(t("Você já tem a versão mais recente: $installed","Already up to date: $installed"))
@@ -142,7 +197,7 @@ class Main : Activity() {
         top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha=0f; animate().alpha(1f).setDuration(450).start() },dp(48),dp(48))
         top.label("GeoShift  v$installed",18).apply { setTypeface(null,Typeface.BOLD) }.layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
         top.button(t("Ajustes","Settings")) { settings() }
-        updateBanner=root.button("",true) { open(Intent(Intent.ACTION_VIEW,Uri.parse(Updates.releases))) }
+        updateBanner=root.button("",true) { offerUpdate() }
         updateBanner.visibility=View.GONE
         root.button(t("Buscar endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
         val frame = FrameLayout(this)
@@ -207,7 +262,8 @@ class Main : Activity() {
         setContentView(root)
         insets(window)
         render()
-        if(!prefs.getBoolean("intro",false)) tutorial()
+        if(state==null) handlePoint(intent)
+        else resumeGps=state.getBoolean("resumeGps")
     }
     private val center = Runnable {
         if(map.width==0 || map.height==0) return@Runnable
@@ -265,33 +321,70 @@ class Main : Activity() {
             handler.postDelayed(this,700)
         }
     }
-    override fun onResume() { super.onResume(); map.onResume(); refresh.run(); checkRelease() }
+    override fun onResume() {
+        super.onResume()
+        map.onResume()
+        refresh.run()
+        checkRelease()
+        if(pendingApk!=null && packageManager.canRequestPackageInstalls()) installVerified()
+        if(resumeGps) {
+            resumeGps=false
+            setup?.dismiss()
+            if(mock() && getSystemService(LocationManager::class.java).isLocationEnabled) activate()
+            else if(!mock()) tutorial(true)
+            else say(t("Ative a localização do aparelho para continuar.","Turn on device location to continue."))
+        }
+    }
+    override fun onNewIntent(intent:Intent) { super.onNewIntent(intent); setIntent(intent); handlePoint(intent) }
+    private fun handlePoint(intent:Intent) {
+        val uri=intent.data ?: return
+        if(intent.action!=Intent.ACTION_VIEW || uri.scheme!="geoshift" || uri.host!="point") return
+        val xy=uri.pathSegments
+        val p=if(xy.size==2) Point.parse(xy.joinToString(",")) else null
+        if(p==null) { say(t("Coordenadas inválidas","Invalid coordinates")); return }
+        AlertDialog.Builder(this).setTitle(t("Usar este ponto?","Use this point?"))
+            .setMessage(p.coords+"\n"+t("O GPS virtual mudará nos apps compatíveis.","Virtual GPS will change for compatible apps."))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(t("Usar localização","Use location")) { _,_ ->
+                routePick=false
+                select(p,applyLive=false)
+                activate()
+            }.show()
+    }
     override fun onPause() { handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
     override fun onDestroy() { updater.shutdownNow(); db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
-    override fun onSaveInstanceState(outState:Bundle) { outState.putString("pending",pending); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState:Bundle) { outState.putBoolean("resumeGps",resumeGps); outState.putString("pending",pending); super.onSaveInstanceState(outState) }
     private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
     private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
         "android:mock_location",android.os.Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED
-    private fun tutorial() = sheet(t("Primeiros passos","Getting started")) { d ->
-        val brand=ImageView(this@Main).apply {
-            setImageResource(R.drawable.logo)
-            alpha=0f
-            scaleX=.82f; scaleY=.82f
-            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(390).start()
+    private fun tutorial(activateAfter:Boolean=false) {
+        val enabled=Settings.Global.getInt(contentResolver,Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)==1
+        setup=sheet(t("Configurar GPS","Set up GPS")) { d ->
+            label(t("Uma vez por aparelho","Once per device"),19).setTextColor(accent)
+            if(mock()) {
+                label(t("GeoShift já está autorizado. Escolha um ponto no mapa e ative o GPS.","GeoShift is authorized. Select a point and start GPS."))
+            } else {
+                if(!enabled) {
+                    label(t("1. Em Sobre o telefone, toque 7 vezes no número da versão ou da compilação. Na Samsung, abra Informações do software. Depois, volte aqui.","1. Tap Build number 7 times in About phone. Then come back here."))
+                }
+                label(t("Em Opções do desenvolvedor, toque em Selecionar app de localização simulada e escolha GeoShift. Volte para continuar.","In Developer options, choose GeoShift under Select mock location app. Return to continue."))
+                button(t("Abrir configurações","Open settings"),true) {
+                    val target=if(enabled) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS
+                    resumeGps=activateAfter
+                    try { startActivity(Intent(target)) } catch(_:ActivityNotFoundException) { open(Intent(Settings.ACTION_SETTINGS)) }
+                }
+                button(t("Já autorizei","Already authorized")) {
+                    if(mock()){ d.dismiss(); if(activateAfter) activate() }
+                    else say(t("Selecione GeoShift nas opções do desenvolvedor.","Select GeoShift in Developer options."))
+                }
+            }
+            button(t("Voltar ao mapa","Return to map")) { d.dismiss() }
         }
-        addView(brand,-1,dp(86))
-        label("GeoShift",23).apply { gravity=Gravity.CENTER; setTextColor(accent) }
-        label(t("1   Em Sobre o telefone, toque 7 vezes em Número da versão.","1   In About phone, tap Build number 7 times."))
-        button(t("Sobre o telefone","About phone")) { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) }
-        label(t("2   Em Opções do desenvolvedor, abra Selecionar app de localização simulada e escolha GeoShift.","2   In Developer options, select GeoShift as the mock location app."))
-        button(t("Opções do desenvolvedor","Developer options")) { open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-        label(t("3   Escolha o local e toque em Ativar GPS virtual. Para trocar, escolha outro ponto. Alguns apps ignoram o GPS simulado. A VPN é opcional e muda apenas o IP.","3   Turn location on, pick a point and start GPS. Some apps reject mock positions. Import a VPN profile to change IP."))
-        button(t("Usar o mapa","Explore map"),true) { prefs.edit().putBoolean("intro",true).apply(); d.dismiss() }
     }
     private fun fine() = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
     private fun activate() {
-        if(!mock()) { tutorial(); return }
-        if(!getSystemService(LocationManager::class.java).isLocationEnabled) { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return }
+        if(!mock()) { tutorial(true); return }
+        if(!getSystemService(LocationManager::class.java).isLocationEnabled) { resumeGps=true; open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return }
         if(!fine()) {
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION),7)
             return
