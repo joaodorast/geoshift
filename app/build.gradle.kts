@@ -10,8 +10,8 @@ android {
         minSdk = 29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
     buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("debug") } }
     compileOptions {
@@ -22,6 +22,7 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    implementation("androidx.core:core:1.15.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     implementation("com.wireguard.android:tunnel:1.0.20230706")
