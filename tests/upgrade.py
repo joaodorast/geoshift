@@ -53,12 +53,12 @@ def version():
 
 try:
     adb("install","previous.apk")
-    assert version()=="1.0.3"
+    assert version()=="1.0.4"
     time.sleep(12)
     for attempt in range(3):
         launch()
         try:
-            wait(r"Atualização disponível.*1\.0\.4",timeout=24)
+            wait(r"Atualização disponível.*1\.0\.5",timeout=24)
             break
         except AssertionError:
             if attempt==2:
@@ -79,7 +79,7 @@ try:
     advance("Salvar ponto","^Salvar$")
     advance("^Salvar$","Editar")
     advance("Voltar","Atualização disponível")
-    advance("Atualização disponível","Atualizar para 1.0.4")
+    advance("Atualização disponível","Atualizar para 1.0.5")
     shot("02-confirmacao")
     wait("^Atualizar$",True)
     wait("Permitir atualização",timeout=130)
@@ -95,16 +95,16 @@ try:
     wait(r"^Update$|^Atualizar$",True)
     for _ in range(50):
         time.sleep(1)
-        if version()=="1.0.4":
+        if version()=="1.0.5":
             break
-    assert version()=="1.0.4"
+    assert version()=="1.0.5"
     print("OK versão instalada",version(),flush=True)
     time.sleep(3)
     try:
         wait("^OPEN$|^ABRIR$",True,timeout=14)
     except AssertionError:
         launch()
-    wait(r"v1\.0\.4")
+    wait(r"v1\.0\.5")
     shot("06-atualizado")
     advance("^Favoritos$","Editar")
     shot("07-favoritos")
