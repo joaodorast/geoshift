@@ -27,8 +27,8 @@ class Main : Activity() {
     private val en get() = prefs.getBoolean("en",false)
     private val light get() = prefs.getBoolean("light",false)
     private fun t(pt:String,english:String) = if(en) english else pt
-    private val bg get() = Color.parseColor(if(light) "#F2F7F5" else "#091210")
-    private val panel get() = Color.parseColor(if(light) "#DDEDE6" else "#1B302A")
+    private val bg get() = Color.parseColor(if(light) "#F2F7F5" else "#081915")
+    private val panel get() = Color.parseColor(if(light) "#DDEDE6" else "#16332B")
     private val ink get() = if(light) Color.BLACK else Color.WHITE
     private val mint = Color.parseColor("#50E39C")
     private val accent get() = if(light) Color.parseColor("#006441") else mint
@@ -149,6 +149,26 @@ class Main : Activity() {
     private lateinit var hint: TextView
     private var movedByUser = false
     private fun dp(i:Int) = (resources.displayMetrics.density*i).toInt()
+    private val subtle get()=Color.parseColor(if(light) "#425F55" else "#ACC8BE")
+    private fun surface(fill:Int,radius:Int,outline:Boolean=false)=GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius=dp(radius).toFloat()
+        if(outline) setStroke(dp(1),if(light) 0x200F4537 else 0x20B4F4D6)
+    }
+    private fun TextView.icon(symbol:Symbol,color:Int=accent,size:Int=21,above:Boolean=false) {
+        val mark=LineIcon(symbol,color,dp(size))
+        compoundDrawablePadding=dp(if(above) 5 else 10)
+        if(above) setCompoundDrawables(null,mark,null,null)
+        else setCompoundDrawables(mark,null,null,null)
+    }
+    private fun LinearLayout.placeRow(p:Point,choose:()->Unit) {
+        button(p.label.ifBlank { p.coords },action=choose).apply {
+            gravity=Gravity.CENTER_VERTICAL or Gravity.START
+            setCompoundDrawables(LineIcon(Symbol.PIN,accent,dp(20)),null,LineIcon(Symbol.NEXT,subtle,dp(16)),null)
+            compoundDrawablePadding=dp(12)
+            setPadding(dp(15),dp(12),dp(15),dp(12))
+        }
+    }
     private fun box() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
     private fun LinearLayout.row() = LinearLayout(this@Main).also { addView(it,-1,-2) }
     private fun LinearLayout.label(s:String,size:Int=15) = TextView(this@Main).apply {
@@ -161,7 +181,8 @@ class Main : Activity() {
         text = s; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0
         setTextColor(if(primary) Color.BLACK else ink)
         background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33888888),
-            GradientDrawable().apply { setColor(if(primary) mint else panel); cornerRadius = dp(16).toFloat() },null)
+            surface(if(primary) mint else panel,15,!primary),null)
+        typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
         setPadding(dp(9),dp(10),dp(9),dp(10)); minimumHeight = dp(48)
         setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); action() }
         val horizontal = this@button.orientation == LinearLayout.HORIZONTAL
@@ -170,15 +191,31 @@ class Main : Activity() {
         })
     }
     private fun LinearLayout.input(h:String,value:String="") = EditText(this@Main).apply {
-        hint=h; setText(value); setTextColor(ink); setHintTextColor(accent); setSingleLine()
+        hint=h; setText(value); setTextColor(ink); setHintTextColor(subtle); setSingleLine()
+        background=surface(panel,16,true)
+        setPadding(dp(16),dp(14),dp(16),dp(14))
+        textSize=16f
         this@input.addView(this,-1,-2)
     }
     private fun sheet(title:String,build:LinearLayout.(Dialog)->Unit):Dialog {
         val d = Dialog(this,if(light) android.R.style.Theme_Material_Light_NoActionBar else android.R.style.Theme_Material_NoActionBar)
         val content = box().apply {
             setPadding(dp(15),dp(16),dp(15),dp(20))
-            button(t("‹   Voltar","‹   Back")) { d.dismiss() }
-            label(title,25).setTextColor(accent)
+            row().apply {
+                gravity=Gravity.CENTER_VERTICAL
+                button(t("Voltar","Back")) { d.dismiss() }.apply {
+                    icon(Symbol.ARROW,accent,18)
+                    layoutParams=LinearLayout.LayoutParams(-2,-2)
+                    background=surface(Color.TRANSPARENT,0)
+                }
+                label(title,21).apply {
+                    gravity=Gravity.END
+                    layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+                }
+            }
+            addView(View(this@Main).apply { setBackgroundColor(panel) },LinearLayout.LayoutParams(-1,dp(1)).apply {
+                setMargins(0,dp(8),0,dp(14))
+            })
             build(d)
         }
         d.setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(content); isFillViewport=true })
@@ -206,14 +243,30 @@ class Main : Activity() {
             osmdroidTileCache = java.io.File(cacheDir,"tiles")
         }
         val root = box().apply { setPadding(dp(9),dp(5),dp(9),dp(9)) }
-        val top = root.row()
+        val top = root.row().apply { gravity=Gravity.CENTER_VERTICAL }
         top.addView(ImageView(this).apply { setImageResource(R.drawable.logo); alpha=0f; animate().alpha(1f).setDuration(450).start() },dp(48),dp(48))
-        top.label("GeoShift  v$installed",18).apply { setTypeface(null,Typeface.BOLD) }.layoutParams = LinearLayout.LayoutParams(0,-2,1.7f)
-        top.button(t("Ajustes","Settings")) { settings() }
+        top.label("GeoShift  v$installed",21).apply {
+            setTypeface(null,Typeface.BOLD)
+            setPadding(0,0,0,0)
+            text=android.text.SpannableString(text).apply {
+                setSpan(android.text.style.RelativeSizeSpan(.61f),10,length,0)
+                setSpan(android.text.style.ForegroundColorSpan(subtle),10,length,0)
+            }
+        }.layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        top.button(t("Ajustes","Settings")) { settings() }.apply {
+            icon(Symbol.SETTINGS,accent,19)
+            layoutParams=LinearLayout.LayoutParams(-2,-2)
+            background=surface(Color.TRANSPARENT,0)
+        }
         updateBanner=root.button("",true) { offerUpdate() }
         updateBanner.visibility=View.GONE
-        root.button(t("Buscar endereço, bairro ou coordenadas","⌕    Address, area or coordinates")) { search() }
-        val frame = FrameLayout(this)
+        root.button(t("Endereço, bairro ou coordenadas","Address, area or coordinates")) { search() }.apply {
+            icon(Symbol.SEARCH)
+            gravity=Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(16),dp(10),dp(12),dp(10))
+            (layoutParams as LinearLayout.LayoutParams).setMargins(0,dp(6),0,dp(10))
+        }
+        val frame = FrameLayout(this).apply { background=surface(panel,23); clipToOutline=true }
         map = MapView(this).apply {
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
@@ -246,12 +299,39 @@ class Main : Activity() {
             text=" © OpenStreetMap contributors "; setBackgroundColor(0xddffffff.toInt()); setTextColor(Color.BLACK)
             setOnClickListener { open(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.openstreetmap.org/copyright"))) }
         },FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END))
+        val zoom=box().apply {
+            background=surface(bg,18,true)
+            elevation=dp(5).toFloat()
+            fun control(symbol:Symbol,description:String,step:()->Unit) {
+                addView(ImageButton(this@Main).apply {
+                    setImageDrawable(LineIcon(symbol,ink,dp(20)))
+                    scaleType=ImageView.ScaleType.CENTER
+                    background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3350E39C),null,surface(Color.WHITE,16))
+                    contentDescription=description
+                    setOnClickListener { step() }
+                },dp(48),dp(48))
+            }
+            control(Symbol.PLUS,t("Aproximar mapa","Zoom in")) { map.controller.zoomIn() }
+            control(Symbol.MINUS,t("Afastar mapa","Zoom out")) { map.controller.zoomOut() }
+        }
+        frame.addView(zoom,FrameLayout.LayoutParams(-2,-2,Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd=dp(12) })
+        frame.addOnLayoutChangeListener { _,_,_,_,bottom,_,_,_,_ -> zoom.visibility=if(bottom>=dp(148)) View.VISIBLE else View.GONE }
         root.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
-        val lower = box()
-        status = lower.label("").apply { setTextColor(accent); textSize=13f }
-        hint = lower.label("",14)
-        address = lower.label("",19).apply { maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
-        coords = lower.label("").apply {
+        val lower = box().apply { setPadding(0,dp(10),0,0) }
+        val card=box().apply {
+            background=surface(if(light) Color.WHITE else 0xff102922.toInt(),22,true)
+            setPadding(dp(8),dp(7),dp(8),dp(8))
+        }
+        lower.addView(card,-1,-2)
+        status = card.label("",13).apply {
+            setTextColor(accent)
+            setTypeface(null,Typeface.BOLD)
+            setPadding(dp(10),dp(5),dp(10),dp(3))
+        }
+        address = card.label("",23).apply { setPadding(dp(10),dp(1),dp(10),0); maxLines=2; ellipsize=android.text.TextUtils.TruncateAt.END }
+        coords = card.label("",14).apply {
+            setTextColor(subtle)
+            icon(Symbol.COPY,subtle,16)
             typeface=Typeface.MONOSPACE
             setOnClickListener {
                 getSystemService(android.content.ClipboardManager::class.java)
@@ -259,19 +339,29 @@ class Main : Activity() {
                 if(Build.VERSION.SDK_INT<33) say(t("Coordenadas copiadas","Coordinates copied"))
             }
         }
-        val actions = lower.row()
-        start = actions.button(t("Ativar GPS virtual","Start virtual GPS"),true) { activate() }
-        stop = actions.button(t("Parar GPS e voltar ao local real","Stop GPS and restore location"),true) {
+        hint=card.label("",13).apply { setTextColor(subtle); setPadding(dp(10),0,dp(8),dp(8)) }
+        val actions = card.row()
+        start = actions.button(t("Ativar GPS virtual","Start virtual GPS"),true) { activate() }.apply { icon(Symbol.GO,Color.BLACK); textSize=17f; setPadding(dp(18),dp(12),dp(18),dp(12)) }
+        stop = actions.button(t("Parar GPS virtual","Stop virtual GPS"),true) {
             stopping=true
             routePick=false
             handler.removeCallbacks(center)
             movedByUser=false
             stopService(Intent(this,Simulation::class.java))
         }
-        val links = lower.row()
+        stop.apply { icon(Symbol.STOP,Color.BLACK); textSize=17f; setPadding(dp(18),dp(12),dp(18),dp(12)) }
+        val links = lower.row().apply { setPadding(0,dp(5),0,0) }
         links.button(t("Favoritos","Favorites")) { favorites() }
         links.button("VPN") { vpn() }
         links.button(t("Trajeto","Route")) { controls() }
+        listOf(Symbol.HEART,Symbol.SHIELD,Symbol.ROUTE).forEachIndexed { i,symbol ->
+            (links.getChildAt(i) as Button).apply {
+                icon(symbol,accent,22,true)
+                textSize=13f
+                setPadding(dp(4),dp(7),dp(4),dp(6))
+                background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2250E39C),null,surface(Color.WHITE,15))
+            }
+        }
         val scroll = ScrollView(this).apply { addView(lower) }
         root.addView(scroll,-1,-2)
         root.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
@@ -331,13 +421,13 @@ class Main : Activity() {
                 else -> t("em movimento","moving")
             }
             if(live==null) { stopping=false; routePick=false }
-            val newStatus = "GPS virtual • $gpsState" + if(Vault.active.isBlank()) "" else "   •   VPN $v"
+            val newStatus = "●   GPS virtual • $gpsState" + if(Vault.active.isBlank()) "" else "   •   VPN $v"
             if(status.text!=newStatus) status.text=newStatus
             val help = when {
-                live==null -> t("Busque um local ou toque no mapa. Depois, ative o GPS.","Search or tap the map, then start GPS.")
+                live==null -> t("Toque no mapa ou pesquise outro local.","Search or tap the map, then start GPS.")
                 routePick -> t("Escolha o destino para iniciar o trajeto.","Choose a destination to start the route.")
                 Simulation.destination!=null -> t("Destino selecionado. Toque em Trajeto para controlar.","Destination selected. Tap Route for controls.")
-                else -> t("Ao trocar o ponto, o GPS muda automaticamente.","Selecting a point updates GPS automatically.")
+                else -> t("O GPS muda automaticamente ao trocar o ponto.","Selecting a point updates GPS automatically.")
             }
             if(hint.text!=help) hint.text=help
             start.visibility = if(live==null) View.VISIBLE else View.GONE
@@ -445,7 +535,7 @@ class Main : Activity() {
                     handler.post {
                         if(n==seq && d.isShowing && local.isNotEmpty()) {
                             results.label("Brasil • offline",19)
-                            local.forEach { p -> results.button(p.label) { choose(p) } }
+                            local.forEach { p -> results.placeRow(p) { choose(p) } }
                         }
                     }
                     db.online.execute {
@@ -454,9 +544,9 @@ class Main : Activity() {
                             if(n==seq && d.isShowing) {
                                 results.removeAllViews()
                                 if(matches.isEmpty()) results.label(t("Sem resultados online. Confira a rede ou use coordenadas.","No online results. Check network or use coordinates."))
-                                matches.forEach { p -> results.button(p.label.ifBlank { p.coords }) { choose(p) } }
+                                matches.forEach { p -> results.placeRow(p) { choose(p) } }
                                 if(local.isNotEmpty()) results.label("Brasil • offline",19)
-                                local.forEach { p -> results.button(p.label) { choose(p) } }
+                                local.forEach { p -> results.placeRow(p) { choose(p) } }
                             }
                         }
                     }
@@ -469,7 +559,7 @@ class Main : Activity() {
         if(db.read("fav").size>30) button(t("Todos os favoritos","All favorites")) { d.dismiss(); favorites() }
         for((title,list) in listOf(t("Recentes","Recent") to db.read("history"),t("Favoritos","Favorites") to db.read("fav"),"Rio de Janeiro" to rio)) {
             if(list.isNotEmpty()) label(title,19)
-            list.take(30).forEach { p -> button(p.label.ifBlank { p.coords }) { choose(p) } }
+            list.take(30).forEach { p -> placeRow(p) { choose(p) } }
         }
     }
     private val accents = Regex("\\p{M}")
@@ -515,7 +605,14 @@ class Main : Activity() {
                 button(t("Mapa","Map")) { select(p); d.dismiss() }
                 button("GPS") { routePick=false; select(p,applyLive=false); d.dismiss(); activate() }
                 button(t("Editar","Edit")) { edit(p) }
-                button(t("Excluir","Delete")) { db.write("fav",saved-p); d.dismiss(); favorites(currentPage) }
+                button(t("Excluir","Delete")) {
+                    AlertDialog.Builder(this@Main).setTitle(t("Excluir favorito?","Delete favorite?"))
+                        .setMessage(p.label.ifBlank { p.coords })
+                        .setNegativeButton(android.R.string.cancel,null)
+                        .setPositiveButton(t("Excluir","Delete")) { _,_ ->
+                            db.write("fav",saved-p); d.dismiss(); favorites(currentPage)
+                        }.show()
+                }
             }
         }
     }
@@ -549,14 +646,16 @@ class Main : Activity() {
         label(t("Com o app aberto, o GeoShift verifica atualizações a cada 15 minutos. Se a conexão falhar, tenta novamente em um minuto.","While open, GeoShift checks every 15 minutes and retries after a minute if offline."))
         button(t("Novidades desta versão","What's new")) {
             AlertDialog.Builder(this@Main).setTitle("GeoShift v$installed")
-                .setMessage(t("Toque nas coordenadas do mapa para copiá-las. O app agora repete a consulta de atualização após falhas de rede e confirma quando a nova versão foi instalada.","Tap coordinates to copy them. Update checks retry after network errors and the app confirms a successful upgrade."))
+                .setMessage(t("Toque nas coordenadas para copiá-las. Use + e − para ajustar o mapa. O cartão reúne endereço e GPS. A exclusão de favoritos agora pede confirmação.","Tap coordinates to copy them. Zoom with + and −. The location card groups your address and GPS controls. Deleting a favorite now requires confirmation."))
                 .setPositiveButton("OK",null).show()
         }
+        label(t("Aparência e idioma","Appearance and language"),19)
         fun toggle(key:String) { prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply(); d.dismiss(); recreate() }
         row().apply {
             button(if(light)t("Tema escuro","Dark") else t("Tema claro","Light")) { toggle("light") }
             button(if(en)"Português" else "English") { toggle("en") }
         }
+        label(t("Configuração do Android","Android setup"),19)
         button(t("Guia inicial","Setup guide")) { tutorial() }
         button(t("Permissões e bateria","Permissions and battery")) { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
         if(Build.VERSION.SDK_INT>=33) button(t("Permitir notificações","Allow notifications")) { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),8) }
