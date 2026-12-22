@@ -19,7 +19,7 @@ enum class Symbol(val data:String) {
     STOP("M5 5H19V19H5Z")
 }
 
-class LineIcon(symbol:Symbol, tint:Int, size:Int):Drawable() {
+class LineIcon(symbol:Symbol, tint:Int, private val size:Int):Drawable() {
     private val shape=PathParser.createPathFromPathData(symbol.data)!!
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color=tint
@@ -29,6 +29,8 @@ class LineIcon(symbol:Symbol, tint:Int, size:Int):Drawable() {
         strokeCap=Paint.Cap.ROUND
     }
     init { setBounds(0,0,size,size) }
+    override fun getIntrinsicWidth()=size
+    override fun getIntrinsicHeight()=size
     override fun draw(canvas:Canvas) {
         val checkpoint=canvas.save()
         canvas.translate(bounds.left.toFloat(),bounds.top.toFloat())
