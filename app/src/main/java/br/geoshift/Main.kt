@@ -51,6 +51,7 @@ class Main : Activity() {
     private var downloading=false
     private var pendingApk:java.io.File?=null
     private var resumeGps=false
+    private var resumeGuide=false
     private var setup:Dialog?=null
     private fun installVerified() {
         val file=pendingApk ?: return
@@ -378,7 +379,7 @@ class Main : Activity() {
             say(t("GeoShift atualizado para v$installed","GeoShift updated to v$installed"))
         }
         if(state==null) handlePoint(intent)
-        else resumeGps=state.getBoolean("resumeGps")
+        else { resumeGps=state.getBoolean("resumeGps"); resumeGuide=state.getBoolean("resumeGuide") }
     }
     private val center = Runnable {
         if(map.width==0 || map.height==0) return@Runnable
@@ -442,7 +443,11 @@ class Main : Activity() {
         refresh.run()
         pollUpdates.run()
         if(pendingApk!=null && packageManager.canRequestPackageInstalls()) installVerified()
-        if(resumeGps) {
+        if(resumeGuide) {
+            resumeGuide=false
+            setup?.dismiss()
+            tutorial(false)
+        } else if(resumeGps) {
             resumeGps=false
             setup?.dismiss()
             if(mock() && getSystemService(LocationManager::class.java).isLocationEnabled) activate()
@@ -468,26 +473,28 @@ class Main : Activity() {
     }
     override fun onPause() { handler.removeCallbacks(pollUpdates); handler.removeCallbacks(refresh); map.onPause(); super.onPause() }
     override fun onDestroy() { updater.shutdownNow(); db.close(); handler.removeCallbacksAndMessages(null); map.onDetach(); super.onDestroy() }
-    override fun onSaveInstanceState(outState:Bundle) { outState.putBoolean("resumeGps",resumeGps); outState.putString("pending",pending); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState:Bundle) { outState.putBoolean("resumeGps",resumeGps); outState.putBoolean("resumeGuide",resumeGuide); outState.putString("pending",pending); super.onSaveInstanceState(outState) }
     private fun open(i:Intent) { runCatching { startActivity(i) }.onFailure { say(t("Opção indisponível","Unavailable")) } }
     private fun mock() = getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow(
         "android:mock_location",android.os.Process.myUid(),packageName)==AppOpsManager.MODE_ALLOWED
     private fun tutorial(activateAfter:Boolean=false) {
         val enabled=Settings.Global.getInt(contentResolver,Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,0)==1
+        val guide=GpsGuide.forDevice(Build.MANUFACTURER,Build.MODEL,enabled,en)
         setup=sheet(t("Configurar GPS","Set up GPS")) { d ->
-            label(t("Uma vez por aparelho","Once per device"),19).setTextColor(accent)
+            label(guide.device,15).setTextColor(accent)
             if(mock()) {
                 label(t("GeoShift já está autorizado. Escolha um ponto no mapa e ative o GPS.","GeoShift is authorized. Select a point and start GPS."))
             } else {
-                if(!enabled) {
-                    label(t("1. Em Sobre o telefone, toque 7 vezes no número da versão ou da compilação. Na Samsung, abra Informações do software. Depois, volte aqui.","1. Tap Build number 7 times in About phone. Then come back here."))
-                }
-                label(t("Em Opções do desenvolvedor, toque em Selecionar app de localização simulada e escolha GeoShift. Volte para continuar.","In Developer options, choose GeoShift under Select mock location app. Return to continue."))
-                button(t("Abrir configurações","Open settings"),true) {
+                label(guide.title,21)
+                label(guide.instructions,16)
+                button(t("Abrir configurações","Open settings")+" • "+guide.target,true) {
                     val target=if(enabled) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS
                     resumeGps=activateAfter
-                    try { startActivity(Intent(target)) } catch(_:ActivityNotFoundException) { open(Intent(Settings.ACTION_SETTINGS)) }
+                    resumeGuide=!activateAfter
+                    runCatching { startActivity(Intent(target)) }.onFailure { open(Intent(Settings.ACTION_SETTINGS)) }
                 }
+                if(enabled) label(t("Se o atalho abrir a tela inicial das configurações, procure Opções do desenvolvedor no fim da lista ou em Sistema.","If the shortcut opens Settings, look for Developer options near the bottom or under System."))
+                label(t("Não precisa ativar a depuração USB.","USB debugging is not required."))
                 button(t("Já autorizei","Already authorized")) {
                     if(mock()){ d.dismiss(); if(activateAfter) activate() }
                     else say(t("Selecione GeoShift nas opções do desenvolvedor.","Select GeoShift in Developer options."))
@@ -646,7 +653,7 @@ class Main : Activity() {
         label(t("Com o app aberto, o GeoShift verifica atualizações a cada 15 minutos. Se a conexão falhar, tenta novamente em um minuto.","While open, GeoShift checks every 15 minutes and retries after a minute if offline."))
         button(t("Novidades desta versão","What's new")) {
             AlertDialog.Builder(this@Main).setTitle("GeoShift v$installed")
-                .setMessage(t("Toque nas coordenadas para copiá-las. Use + e − para ajustar o mapa. O cartão reúne endereço e GPS. A exclusão de favoritos agora pede confirmação.","Tap coordinates to copy them. Zoom with + and −. The location card groups your address and GPS controls. Deleting a favorite now requires confirmation."))
+                .setMessage(t("Toque nas coordenadas para copiá-las. Use + e − para ajustar o mapa. O novo guia reconhece o Galaxy A17 4G. A exclusão de favoritos pede confirmação.","Tap coordinates to copy them. Zoom with + and −. The location card groups your address and GPS controls. Deleting a favorite now requires confirmation."))
                 .setPositiveButton("OK",null).show()
         }
         label(t("Aparência e idioma","Appearance and language"),19)
